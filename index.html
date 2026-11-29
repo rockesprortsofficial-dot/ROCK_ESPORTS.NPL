@@ -782,7 +782,7 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
 <div class="modal">
 <div class="modal-head"><div><h2>ROCK ESPORTS — ADMIN / EDIT</h2><div class="hint">Edit text, banner, management, members, photos and social links. Changes are saved online for everyone.</div></div><div style="display:flex;gap:7px"><button class="logout" onclick="logoutAdmin()">LOG OUT</button><button class="close" onclick="closeAdmin()">✕</button></div></div>
 <div class="tabs"><button class="tab active" onclick="showTab('general',this)">General</button><button class="tab" onclick="showTab('pageTextEdit',this)">Website Text</button><button class="tab" onclick="showTab('managementEdit',this)">Management 8</button><button class="tab" onclick="showTab('membersEdit',this)">Members 1–20</button><button class="tab" onclick="showTab('tournamentEdit',this)">🏆 Tournament</button><button class="tab" onclick="showTab('liveDrawAdmin',this)">🎲 LIVE DRAW</button><button class="tab" onclick="showTab('tdmAdmin',this)">⚔ TDM ALL EDIT</button><button class="tab" onclick="showTab('registrationAdmin',this);rockRegAdminOpen()">📝 REGISTRATION</button><button class="tab" onclick="showTab('socialEdit',this)">Social Links</button><button class="tab" onclick="showTab('rockNotificationsAdmin',this);rockLoadNotificationsAdmin()">🔔 NOTIFICATIONS</button><button class="tab" onclick="showTab('rockVisitorsAdmin',this);rockLoadVisitorRecords()">👥 VISITOR RECORD</button></div>
-<div id="general" class="edit-section active"><div class="form-grid"><div class="field full"><label>Website Top Banner — Owner can upload / replace photo</label><input id="fBanner" type="file" accept="image/*"><small class="hint">Admin / Edit → General → Website Top Banner → choose photo → SAVE ALL CHANGES. The new photo appears at the top of the public website.</small><div class="photo-line"><img id="bannerPreview" class="photo-preview" style="width:180px;height:80px;border-radius:9px" alt="Banner preview"><button type="button" class="photo-remove" onclick="removeBanner()">Remove Banner</button></div></div><div class="field full"><label>Home Description</label><textarea id="fHero"></textarea></div><div class="field full"><label>About ROCK ESPORTS</label><textarea id="fAbout"></textarea></div></div></div>
+<div id="general" class="edit-section active"><div class="form-grid"><div class="field full"><label>Website Top Banner — Owner can upload / replace photo</label><input id="fBanner" type="file" accept="image/*"><label for="fBannerImageKit">ImageKit banner link</label><input id="fBannerImageKit" type="url" placeholder="https://ik.imagekit.io/…"><button id="applyBannerImageKit" type="button" class="module-btn">PREVIEW IMAGEKIT BANNER</button><small id="bannerImageKitStatus" role="status"></small><small class="hint">Admin / Edit → General → Website Top Banner → choose photo → SAVE ALL CHANGES. The new photo appears at the top of the public website.</small><div class="photo-line"><img id="bannerPreview" class="photo-preview" style="width:180px;height:80px;border-radius:9px" alt="Banner preview"><button type="button" class="photo-remove" onclick="removeBanner()">Remove Banner</button></div></div><div class="field full"><label>Home Description</label><textarea id="fHero"></textarea></div><div class="field full"><label>About ROCK ESPORTS</label><textarea id="fAbout"></textarea></div></div></div>
 <div id="pageTextEdit" class="edit-section"><div class="form-grid" id="pageTextForm"></div></div><div id="managementEdit" class="edit-section"></div><div id="membersEdit" class="edit-section"></div>
 <div id="liveDrawAdmin" class="edit-section"><div class="setup-ok" style="margin-bottom:14px"><strong>Admin-only control:</strong> तपाईंले मात्र चिट्ठा खोल्नुहुन्छ। सबै खेलाडीले माथिको LIVE CHITTHA DRAW पेजमा परिणाम प्रत्यक्ष हेर्न सक्छन्। पहिले खेलाडीहरूको नाम र चरण सेट गर्नुहोस्।</div>
 <div class="draw-admin"><div class="field"><label>Draw Round</label><select id="drawStage"><option value="tdmGroups">TDM GROUPS — 32 Players (8 each in Groups A–D)</option><option value="round1">ROUND 1 — 8 Players (A A B B C C D D)</option><option value="winner">WINNER GROUP — 4 Players (A A B B)</option><option value="loser">FIRST ROUND LOSER GROUP — 4 Players (A A B B)</option><option value="hold">LOSER GROUP VS HOLD GROUP — 4 Players (A A B B)</option><option value="third">THIRD PLACE — 2 Players</option><option value="final">GRAND FINAL — 2 Players</option></select></div>
@@ -852,7 +852,7 @@ function render(){
   Object.keys(t).forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=t[id]||""});
   document.getElementById("heroText").textContent=data.hero||"";
   document.getElementById("aboutText").textContent=data.about||"";
-  const bannerEl=document.getElementById("siteBanner"); bannerEl.style.display="block"; bannerEl.src=data.banner||"rock-esports-banner.jpeg"; bannerEl.onerror=()=>{bannerEl.style.display="none"};
+  displayBanner(document.getElementById("siteBanner"),data.banner);
   document.getElementById("year").textContent=new Date().getFullYear();
   document.getElementById("managementGrid").innerHTML=data.management.map(m=>`<article class="card management-card">${photoHtml(m.photo)}<div class="role">${esc(m.role)}</div><div class="name">${esc(m.name)}</div><div class="mini">${esc(m.statement)}</div><div class="socials">${["discord","youtube","facebook","instagram"].map(k=>`<a href="${safeUrl(m.links?.[k]||"#")}" target="_blank" rel="noopener">${icon(k)}</a>`).join("")}</div></article>`).join("");
   document.getElementById("membersGrid").innerHTML=data.members.map((m,i)=>`<article class="card member-card"><div class="member-no">MEMBER ${i+1}</div>${photoHtml(m.photo)}<div class="name">${esc(m.name)}</div><div class="mini">${esc(m.role)}</div></article>`).join("");
@@ -976,7 +976,9 @@ async function logoutAdmin(){await sb.auth.signOut();setAdminNavVisible(false);c
 function buildEditor(){
   document.getElementById("fHero").value=data.hero||"";
   document.getElementById("fAbout").value=data.about||"";
-  document.getElementById("bannerPreview").src=data.banner||"rock-esports-banner.jpeg";
+  displayBanner(document.getElementById("bannerPreview"),data.banner);
+  document.getElementById("fBannerImageKit").value=isImageKitBanner(data.banner)?data.banner:"";
+  document.getElementById("bannerImageKitStatus").textContent="";
   const labels={navHome:"Menu Home",navAbout:"Menu About",navManagement:"Menu Management",navMembers:"Menu Members",navStatements:"Menu Statements",navContact:"Menu Contact",adminButton:"Admin Button",kicker:"Hero Eyebrow",heroTitle1:"Hero Title 1",heroTitle2:"Hero Title 2",heroButtons1:"Hero Button 1",heroButtons2:"Hero Button 2",aboutTitle1:"About Heading 1",aboutTitle2:"About Heading 2",aboutSubtitle:"About Subtitle",managementTitle1:"Management Heading 1",managementTitle2:"Management Heading 2",managementSubtitle:"Management Subtitle",membersTitle1:"Members Heading 1",membersTitle2:"Members Heading 2",membersSubtitle:"Members Subtitle",statementsTitle1:"Statements Heading 1",statementsTitle2:"Statements Heading 2",statementsSubtitle:"Statements Subtitle",contactTitle1:"Contact Heading 1",contactTitle2:"Contact Heading 2",contactSubtitle:"Contact Subtitle",contactHeading:"Contact Box Heading",contactHint:"Contact Box Text",footer:"Footer Text",stat1Value:"Stat 1 Value",stat1Label:"Stat 1 Label",stat2Value:"Stat 2 Value",stat2Label:"Stat 2 Label",stat3Value:"Stat 3 Value",stat3Label:"Stat 3 Label",visionTag:"Vision Tag",visionTitle:"Vision Title",visionText:"Vision Text"};
   document.getElementById("pageTextForm").innerHTML=Object.entries(labels).map(([k,l])=>`<div class="field"><label>${esc(l)}</label><input data-site-text="${k}" value="${esc(data.siteText[k]||"")}"></div>`).join("");
   document.getElementById("managementEdit").innerHTML=data.management.map((m,i)=>`<div class="edit-card"><h3>Management Position ${i+1}</h3><div class="form-grid"><div class="field"><label>Position</label><input data-m="${i}" data-k="role" value="${esc(m.role)}"></div><div class="field"><label>Name</label><input data-m="${i}" data-k="name" value="${esc(m.name)}"></div><div class="field full"><label>Photo</label><div class="photo-line"><img id="mprev${i}" class="photo-preview" src="${m.photo||""}" onerror="this.style.display='none'" ${m.photo?"":"style=\"display:none\""}><input type="file" accept="image/*" data-mphoto="${i}" onchange="previewFile(this,'mprev${i}')"><button type="button" class="photo-remove" onclick="removeMPhoto(${i})">Remove</button></div><div class="hint">Choose a clear JPG/PNG/WebP portrait.</div></div><div class="field full"><label>Official Statement</label><textarea data-m="${i}" data-k="statement">${esc(m.statement)}</textarea></div><div class="field"><label>YouTube</label><input data-ml="${i}" data-k="youtube" value="${esc(m.links?.youtube||"")}"></div><div class="field"><label>Facebook</label><input data-ml="${i}" data-k="facebook" value="${esc(m.links?.facebook||"")}"></div><div class="field"><label>Instagram</label><input data-ml="${i}" data-k="instagram" value="${esc(m.links?.instagram||"")}"></div><div class="field"><label>Discord</label><input data-ml="${i}" data-k="discord" value="${esc(m.links?.discord||"")}"></div></div></div>`).join("");
@@ -1030,8 +1032,74 @@ function previewFile(input,id){const f=input.files?.[0];if(!f)return;const r=new
 function compressImage(file,max=700,quality=.76){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{let w=im.width,h=im.height;if(Math.max(w,h)>max){if(w>h){h=Math.round(h*max/w);w=max}else{w=Math.round(w*max/h);h=max}}const c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d");ctx.drawImage(im,0,0,w,h);resolve(c.toDataURL("image/jpeg",quality))};im.onerror=reject;im.src=r.result};r.onerror=reject;r.readAsDataURL(file)})}
 function removeMPhoto(i){data.management[i].photo="";buildEditor()}
 function removeMemPhoto(i){data.members[i].photo="";buildEditor()}
-document.getElementById("fBanner").addEventListener("change",async e=>{if(e.target.files?.[0]){data.banner=await compressImage(e.target.files[0],1600,.82);document.getElementById("bannerPreview").src=data.banner}})
-function removeBanner(){data.banner="";document.getElementById("fBanner").value="";document.getElementById("bannerPreview").src="rock-esports-banner.jpeg"}
+const defaultBannerImage="rock-esports-banner.jpeg";
+function isImageKitBanner(value){
+  try{
+    const url=new URL(value);
+    return url.origin==="https://ik.imagekit.io" && !url.username && !url.password
+      && !url.search && !url.hash && url.pathname.split("/").filter(Boolean).length>=2;
+  }catch{
+    return false;
+  }
+}
+function displayBanner(image,source){
+  const original=new URL(defaultBannerImage,document.baseURI).href;
+  image.style.display="block";
+  image.onerror=()=>{
+    if(image.src!==original){
+      image.src=original;
+      return;
+    }
+    image.onerror=null;
+    image.style.display="none";
+  };
+  image.src=source||original;
+}
+document.getElementById("applyBannerImageKit").addEventListener("click",async(event)=>{
+  const button=event.currentTarget;
+  const field=document.getElementById("fBannerImageKit");
+  const status=document.getElementById("bannerImageKitStatus");
+  const value=field.value.trim();
+  if(!isImageKitBanner(value)){
+    status.textContent="Enter a public ImageKit image link without query parameters.";
+    return;
+  }
+  button.disabled=true;
+  status.textContent="Checking image…";
+  try{
+    if(!(await getAdminSession()))throw Error("Owner login required.");
+    const image=new Image();
+    image.src=value;
+    await image.decode();
+    if(!(await getAdminSession()))throw Error("Owner login required.");
+    if(field.value.trim()!==value)return;
+    data.banner=value;
+    document.getElementById("fBanner").value="";
+    displayBanner(document.getElementById("bannerPreview"),value);
+    status.textContent="Preview ready. Select SAVE ALL CHANGES to publish.";
+  }catch(error){
+    status.textContent=error.message==="Owner login required."?error.message:"Could not load the ImageKit image. Your current banner was kept.";
+  }finally{
+    button.disabled=false;
+  }
+});
+document.getElementById("fBanner").addEventListener("change",async e=>{
+  const file=e.target.files?.[0];
+  if(!file)return;
+  document.getElementById("fBannerImageKit").value="";
+  document.getElementById("bannerImageKitStatus").textContent="";
+  const banner=await compressImage(file,1600,.82);
+  if(e.target.files?.[0]!==file)return;
+  data.banner=banner;
+  displayBanner(document.getElementById("bannerPreview"),banner);
+});
+function removeBanner(){
+  data.banner="";
+  document.getElementById("fBanner").value="";
+  document.getElementById("fBannerImageKit").value="";
+  document.getElementById("bannerImageKitStatus").textContent="";
+  displayBanner(document.getElementById("bannerPreview"),"");
+}
 
 document.addEventListener("change",e=>{const el=e.target;if(!el.matches("[data-gd-logo]"))return;const f=el.files?.[0];if(!f)return;const ti=el.dataset.gdLogo,g=el.dataset.group,j=el.dataset.teamIndex;const img=document.getElementById(`gdlogo${ti}${g}${j}`);if(img){img.src=URL.createObjectURL(f);img.style.display="block"}});
 
