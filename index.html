@@ -1880,6 +1880,25 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
      return ' Some files are still pending. Use FINISH FILE CLEANUP to retry.';
    return ' File cleanup complete.';
  }
+ function confirmRegistrationDeletion(question){
+   const modal=document.createElement('dialog');
+   modal.setAttribute('aria-label','Confirm permanent registration deletion');
+   modal.style.cssText='max-width:min(32rem,calc(100vw - 2rem));background:#102438;color:#fff;border:1px solid #3983ab;border-radius:12px;padding:1.25rem';
+   modal.innerHTML='<form method="dialog"><p></p><label>Type DELETE to confirm <input type="text" autocomplete="off" autofocus></label><p><button value="cancel">Cancel</button> <button value="delete" disabled>Delete permanently</button></p></form>';
+   modal.querySelector('p').textContent=question;
+   const input=modal.querySelector('input');
+   const submit=modal.querySelector('[value="delete"]');
+   input.addEventListener('input',()=>{submit.disabled=input.value!=='DELETE';});
+   document.body.append(modal);
+   return new Promise(resolve=>{
+     modal.addEventListener('close',()=>{
+       const accepted=modal.returnValue==='delete'&&input.value==='DELETE';
+       modal.remove();
+       resolve(accepted);
+     },{once:true});
+     modal.showModal();
+   });
+ }
  async function permanentlyDeleteRegistrations(){
    if(trashBusy||!showTrash)return;
    const ids=[...$('rockRegAdminRows').querySelectorAll('[data-reg-mark]:checked')].map(input=>input.dataset.regMark);
@@ -1896,8 +1915,8 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
      const bytes=Number(preview.bytes);
      const size=bytes.toLocaleString()+' bytes ('+(bytes/1000000).toFixed(2)+' MB)';
      const question='Permanently delete '+preview.records+' registration(s), their private ImageKit photos and logos, and '+preview.files+
-       ' associated Supabase file(s), '+size+'? These records cannot be restored. Type DELETE to confirm.';
-     if(prompt(question)!=='DELETE'){message.textContent='Permanent deletion cancelled.';return}
+       ' associated Supabase file(s), '+size+'? These records cannot be restored.';
+     if(!(await confirmRegistrationDeletion(question))){message.textContent='Permanent deletion cancelled.';return}
      const {data:job,error:commitError}=await sb.rpc('rock_registration_purge_commit',{registration_ids:ids,expected_fingerprint:preview.fingerprint});
      if(commitError)throw commitError;
      removed=job.records;
