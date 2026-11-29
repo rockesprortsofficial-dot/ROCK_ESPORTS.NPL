@@ -41,6 +41,26 @@ function setup(overrides={}) {
   const missing=setup({ROCK_IMAGEKIT_PRIVATE_KEY:''});
   assert.equal((await missing.call({action:'config'})).body.enabled,false);
   const app=setup();
+  const site=setup();
+  assert.equal((await site.call({action:'prepare_site_photo',size:900})).status,403);
+  site.user({id:uid,email:'rockesprorts.official@gmail.com'});
+  assert.equal((await site.call({action:'prepare_site_photo',size:5000001})).status,400);
+  const siteUpload=await site.call({action:'prepare_site_photo',size:900});
+  assert.equal(siteUpload.status,200);
+  const siteFields=siteUpload.body.fields;
+  assert.equal(siteFields.folder,'/rock-site');
+  assert.equal(siteFields.isPrivateFile,'false');
+  assert.equal(siteFields.overwriteFile,'false');
+  assert.ok(siteFields.checks.includes('image/jpeg'));
+  const sitePath=siteFields.folder+'/'+siteFields.fileName;
+  const finishSite={action:'finish_site_photo',session:siteUpload.body.session,fileId};
+  site.file({filePath:'/another-photo.jpg',size:900,isPrivateFile:false});
+  assert.equal((await site.call(finishSite)).status,400);
+  site.file({filePath:sitePath,size:900,isPrivateFile:true});
+  assert.equal((await site.call(finishSite)).status,400);
+  site.file({filePath:sitePath,size:900,isPrivateFile:false});
+  assert.equal((await site.call(finishSite)).body.url,'https://ik.imagekit.io/test'+sitePath);
+  assert.equal(site.requests.filter(request=>request.options.method==='POST').length,0);
   assert.equal((await app.call({action:'prepare',size:10,type:'image/png'},'')).status,401);
   assert.equal((await app.call({action:'config'},'', 'https://attacker.test')).status,403);
   for(const [type,size] of [['image/png',25000001],['video/mp4',100000001],['image/svg+xml',100],['image/png',0]])

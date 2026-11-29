@@ -96,6 +96,29 @@ Deno.serve(async req=>{
       return json({url:await signedView(file.filePath),expiresIn:3600});
     }
     const {u,auth}=await user(req);
+    if(body.action==="prepare_site_photo"||body.action==="finish_site_photo") {
+      if(!enabled)fail("ImageKit uploads are not enabled",503);
+      if(u.email?.toLowerCase()!=="rockesprorts.official@gmail.com")fail("Owner login required",403);
+      if(body.action==="prepare_site_photo") {
+        const size=body.size;
+        if(!Number.isSafeInteger(size)||size<1||size>5000000)fail("Choose a JPEG up to 5 MB");
+        await storageRoom(size);
+        const folder="/rock-site",fileName=crypto.randomUUID()+".jpg";
+        const fields={fileName,folder,useUniqueFileName:"false",overwriteFile:"false",isPrivateFile:"false",checks:'"file.size" <= '+size+' AND "file.mime" IN ["image/jpeg"]'};
+        const now=Math.floor(Date.now()/1000);
+        const header=encode({alg:"HS256",typ:"JWT",kid:publicKey});
+        const payload=encode({...fields,iat:now,exp:now+600});
+        const token=header+"."+payload+"."+base64(await hmac(header+"."+payload));
+        const session=await seal({uid:u.id,path:folder+"/"+fileName,size,exp:Date.now()+600000});
+        return json({url:"https://upload.imagekit.io/api/v2/files/upload",fields:{...fields,token},session});
+      }
+      const session=await unseal(body.session);
+      if(session.uid!==u.id||!/^\/rock-site\/[0-9a-f-]{36}\.jpg$/.test(session.path))fail("Invalid site upload session",403);
+      if(!validId(body.fileId))fail("Invalid media file");
+      const file=await imagekit("files/"+body.fileId+"/details");
+      if(file.filePath!==session.path||file.size!==session.size||file.isPrivateFile!==false)fail("Uploaded photo could not be verified");
+      return json({url:endpoint+session.path});
+    }
     if(body.action==="prepare") {
       if(!enabled)fail("ImageKit uploads are not enabled",503);
       const size=body.size,mime=body.type;
