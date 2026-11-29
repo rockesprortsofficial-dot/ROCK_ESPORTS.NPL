@@ -782,7 +782,7 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
 <div class="modal">
 <div class="modal-head"><div><h2>ROCK ESPORTS — ADMIN / EDIT</h2><div class="hint">Edit text, banner, management, members, photos and social links. Changes are saved online for everyone.</div></div><div style="display:flex;gap:7px"><button class="logout" onclick="logoutAdmin()">LOG OUT</button><button class="close" onclick="closeAdmin()">✕</button></div></div>
 <div class="tabs"><button class="tab active" onclick="showTab('general',this)">General</button><button class="tab" onclick="showTab('pageTextEdit',this)">Website Text</button><button class="tab" onclick="showTab('managementEdit',this)">Management 8</button><button class="tab" onclick="showTab('membersEdit',this)">Members 1–20</button><button class="tab" onclick="showTab('tournamentEdit',this)">🏆 Tournament</button><button class="tab" onclick="showTab('liveDrawAdmin',this)">🎲 LIVE DRAW</button><button class="tab" onclick="showTab('tdmAdmin',this)">⚔ TDM ALL EDIT</button><button class="tab" onclick="showTab('registrationAdmin',this);rockRegAdminOpen()">📝 REGISTRATION</button><button class="tab" onclick="showTab('socialEdit',this)">Social Links</button><button class="tab" onclick="showTab('rockNotificationsAdmin',this);rockLoadNotificationsAdmin()">🔔 NOTIFICATIONS</button><button class="tab" onclick="showTab('rockVisitorsAdmin',this);rockLoadVisitorRecords()">👥 VISITOR RECORD</button></div>
-<div id="general" class="edit-section active"><div class="form-grid"><div class="field full"><label>Website Top Banner — Owner can upload / replace photo</label><input id="fBanner" type="file" accept="image/*"><label for="fBannerImageKit">ImageKit banner link</label><input id="fBannerImageKit" type="url" placeholder="https://ik.imagekit.io/…"><button id="applyBannerImageKit" type="button" class="module-btn">PREVIEW IMAGEKIT BANNER</button><small id="bannerImageKitStatus" role="status"></small><small class="hint">Admin / Edit → General → Website Top Banner → choose photo → SAVE ALL CHANGES. The new photo appears at the top of the public website.</small><div class="photo-line"><img id="bannerPreview" class="photo-preview" style="width:180px;height:80px;border-radius:9px" alt="Banner preview"><button type="button" class="photo-remove" onclick="removeBanner()">Remove Banner</button></div></div><div class="field full"><label>Home Description</label><textarea id="fHero"></textarea></div><div class="field full"><label>About ROCK ESPORTS</label><textarea id="fAbout"></textarea></div></div></div>
+<div id="general" class="edit-section active"><div class="form-grid"><div class="field full"><label>Website Top Banner — Owner can upload / replace photo</label><input id="fBanner" type="file" accept="image/*"><button id="uploadBannerImageKit" type="button" class="module-btn">UPLOAD BANNER TO IMAGEKIT</button><label for="fBannerImageKit">ImageKit banner link</label><input id="fBannerImageKit" type="url" placeholder="https://ik.imagekit.io/…"><button id="applyBannerImageKit" type="button" class="module-btn">PREVIEW IMAGEKIT BANNER</button><small id="bannerImageKitStatus" role="status"></small><small class="hint">Admin / Edit → General → Website Top Banner → choose photo → SAVE ALL CHANGES. The new photo appears at the top of the public website.</small><div class="photo-line"><img id="bannerPreview" class="photo-preview" style="width:180px;height:80px;border-radius:9px" alt="Banner preview"><button type="button" class="photo-remove" onclick="removeBanner()">Remove Banner</button></div></div><div class="field full"><label>Home Description</label><textarea id="fHero"></textarea></div><div class="field full"><label>About ROCK ESPORTS</label><textarea id="fAbout"></textarea></div></div></div>
 <div id="pageTextEdit" class="edit-section"><div class="form-grid" id="pageTextForm"></div></div><div id="managementEdit" class="edit-section"></div><div id="membersEdit" class="edit-section"></div>
 <div id="liveDrawAdmin" class="edit-section"><div class="setup-ok" style="margin-bottom:14px"><strong>Admin-only control:</strong> तपाईंले मात्र चिट्ठा खोल्नुहुन्छ। सबै खेलाडीले माथिको LIVE CHITTHA DRAW पेजमा परिणाम प्रत्यक्ष हेर्न सक्छन्। पहिले खेलाडीहरूको नाम र चरण सेट गर्नुहोस्।</div>
 <div class="draw-admin"><div class="field"><label>Draw Round</label><select id="drawStage"><option value="tdmGroups">TDM GROUPS — 32 Players (8 each in Groups A–D)</option><option value="round1">ROUND 1 — 8 Players (A A B B C C D D)</option><option value="winner">WINNER GROUP — 4 Players (A A B B)</option><option value="loser">FIRST ROUND LOSER GROUP — 4 Players (A A B B)</option><option value="hold">LOSER GROUP VS HOLD GROUP — 4 Players (A A B B)</option><option value="third">THIRD PLACE — 2 Players</option><option value="final">GRAND FINAL — 2 Players</option></select></div>
@@ -981,8 +981,8 @@ function buildEditor(){
   document.getElementById("bannerImageKitStatus").textContent="";
   const labels={navHome:"Menu Home",navAbout:"Menu About",navManagement:"Menu Management",navMembers:"Menu Members",navStatements:"Menu Statements",navContact:"Menu Contact",adminButton:"Admin Button",kicker:"Hero Eyebrow",heroTitle1:"Hero Title 1",heroTitle2:"Hero Title 2",heroButtons1:"Hero Button 1",heroButtons2:"Hero Button 2",aboutTitle1:"About Heading 1",aboutTitle2:"About Heading 2",aboutSubtitle:"About Subtitle",managementTitle1:"Management Heading 1",managementTitle2:"Management Heading 2",managementSubtitle:"Management Subtitle",membersTitle1:"Members Heading 1",membersTitle2:"Members Heading 2",membersSubtitle:"Members Subtitle",statementsTitle1:"Statements Heading 1",statementsTitle2:"Statements Heading 2",statementsSubtitle:"Statements Subtitle",contactTitle1:"Contact Heading 1",contactTitle2:"Contact Heading 2",contactSubtitle:"Contact Subtitle",contactHeading:"Contact Box Heading",contactHint:"Contact Box Text",footer:"Footer Text",stat1Value:"Stat 1 Value",stat1Label:"Stat 1 Label",stat2Value:"Stat 2 Value",stat2Label:"Stat 2 Label",stat3Value:"Stat 3 Value",stat3Label:"Stat 3 Label",visionTag:"Vision Tag",visionTitle:"Vision Title",visionText:"Vision Text"};
   document.getElementById("pageTextForm").innerHTML=Object.entries(labels).map(([k,l])=>`<div class="field"><label>${esc(l)}</label><input data-site-text="${k}" value="${esc(data.siteText[k]||"")}"></div>`).join("");
-  document.getElementById("managementEdit").innerHTML=data.management.map((m,i)=>`<div class="edit-card"><h3>Management Position ${i+1}</h3><div class="form-grid"><div class="field"><label>Position</label><input data-m="${i}" data-k="role" value="${esc(m.role)}"></div><div class="field"><label>Name</label><input data-m="${i}" data-k="name" value="${esc(m.name)}"></div><div class="field full"><label>Photo</label><div class="photo-line"><img id="mprev${i}" class="photo-preview" src="${m.photo||""}" onerror="this.style.display='none'" ${m.photo?"":"style=\"display:none\""}><input type="file" accept="image/*" data-mphoto="${i}" onchange="previewFile(this,'mprev${i}')"><button type="button" class="photo-remove" onclick="removeMPhoto(${i})">Remove</button></div><div class="hint">Choose a clear JPG/PNG/WebP portrait.</div></div><div class="field full"><label>Official Statement</label><textarea data-m="${i}" data-k="statement">${esc(m.statement)}</textarea></div><div class="field"><label>YouTube</label><input data-ml="${i}" data-k="youtube" value="${esc(m.links?.youtube||"")}"></div><div class="field"><label>Facebook</label><input data-ml="${i}" data-k="facebook" value="${esc(m.links?.facebook||"")}"></div><div class="field"><label>Instagram</label><input data-ml="${i}" data-k="instagram" value="${esc(m.links?.instagram||"")}"></div><div class="field"><label>Discord</label><input data-ml="${i}" data-k="discord" value="${esc(m.links?.discord||"")}"></div></div></div>`).join("");
-  document.getElementById("membersEdit").innerHTML=data.members.map((m,i)=>`<div class="edit-card"><h3>Member ${i+1}</h3><div class="form-grid"><div class="field"><label>Name</label><input data-member="${i}" data-k="name" value="${esc(m.name)}"></div><div class="field"><label>Role</label><input data-member="${i}" data-k="role" value="${esc(m.role)}"></div><div class="field full"><label>Member Photo</label><div class="photo-line"><img id="memprev${i}" class="photo-preview" src="${m.photo||""}" onerror="this.style.display='none'" ${m.photo?"":"style=\"display:none\""}><input type="file" accept="image/*" data-member-photo="${i}" onchange="previewFile(this,'memprev${i}')"><button type="button" class="photo-remove" onclick="removeMemPhoto(${i})">Remove</button></div></div></div></div>`).join("");
+  document.getElementById("managementEdit").innerHTML=data.management.map((m,i)=>`<div class="edit-card"><h3>Management Position ${i+1}</h3><div class="form-grid"><div class="field"><label>Position</label><input data-m="${i}" data-k="role" value="${esc(m.role)}"></div><div class="field"><label>Name</label><input data-m="${i}" data-k="name" value="${esc(m.name)}"></div><div class="field full"><label>Photo</label><div class="photo-line"><img id="mprev${i}" class="photo-preview" src="${m.photo||""}" onerror="this.style.display='none'" ${m.photo?"":"style=\"display:none\""}><input type="file" accept="image/*" data-mphoto="${i}" onchange="previewFile(this,'mprev${i}')"><button type="button" class="module-btn" data-upload-profile-imagekit data-photo-preview="mprev${i}">UPLOAD TO IMAGEKIT</button><small class="hint" role="status"></small><button type="button" class="photo-remove" onclick="removeMPhoto(${i})">Remove</button></div><div class="hint">Choose a clear JPG/PNG/WebP portrait.</div></div><div class="field full"><label>Official Statement</label><textarea data-m="${i}" data-k="statement">${esc(m.statement)}</textarea></div><div class="field"><label>YouTube</label><input data-ml="${i}" data-k="youtube" value="${esc(m.links?.youtube||"")}"></div><div class="field"><label>Facebook</label><input data-ml="${i}" data-k="facebook" value="${esc(m.links?.facebook||"")}"></div><div class="field"><label>Instagram</label><input data-ml="${i}" data-k="instagram" value="${esc(m.links?.instagram||"")}"></div><div class="field"><label>Discord</label><input data-ml="${i}" data-k="discord" value="${esc(m.links?.discord||"")}"></div></div></div>`).join("");
+  document.getElementById("membersEdit").innerHTML=data.members.map((m,i)=>`<div class="edit-card"><h3>Member ${i+1}</h3><div class="form-grid"><div class="field"><label>Name</label><input data-member="${i}" data-k="name" value="${esc(m.name)}"></div><div class="field"><label>Role</label><input data-member="${i}" data-k="role" value="${esc(m.role)}"></div><div class="field full"><label>Member Photo</label><div class="photo-line"><img id="memprev${i}" class="photo-preview" src="${m.photo||""}" onerror="this.style.display='none'" ${m.photo?"":"style=\"display:none\""}><input type="file" accept="image/*" data-member-photo="${i}" onchange="previewFile(this,'memprev${i}')"><button type="button" class="module-btn" data-upload-profile-imagekit data-photo-preview="memprev${i}">UPLOAD TO IMAGEKIT</button><small class="hint" role="status"></small><button type="button" class="photo-remove" onclick="removeMemPhoto(${i})">Remove</button></div></div></div></div>`).join("");
   document.getElementById("socialForm").innerHTML=Object.entries(data.social).map(([k,v])=>`<div class="field"><label>${esc(k)}</label><input data-social="${k}" value="${esc(v)}"></div>`).join("");
   buildTournamentEditor();
   buildTdmAdmin();
@@ -1093,6 +1093,70 @@ document.getElementById("fBanner").addEventListener("change",async e=>{
   data.banner=banner;
   displayBanner(document.getElementById("bannerPreview"),banner);
 });
+async function uploadSitePhoto(dataUrl){
+  const blob=await (await fetch(dataUrl)).blob();
+  const call=async body=>{
+    const response=await sb.functions.invoke("rock-community-imagekit",{body});
+    if(response.error)throw Error("ImageKit upload failed. Your saved photos were kept.");
+    return response.data;
+  };
+  const prepared=await call({action:"prepare_site_photo",size:blob.size});
+  if(prepared.url!=="https://upload.imagekit.io/api/v2/files/upload")throw Error("Invalid ImageKit upload address.");
+  const form=new FormData();
+  for(const [key,value] of Object.entries(prepared.fields))form.append(key,value);
+  form.append("file",blob,prepared.fields.fileName);
+  const result=await fetch(prepared.url,{method:"POST",body:form});
+  if(!result.ok)throw Error("ImageKit upload failed. Your saved photos were kept.");
+  const {fileId}=await result.json();
+  const {url}=await call({action:"finish_site_photo",session:prepared.session,fileId});
+  if(!isImageKitBanner(url))throw Error("Invalid ImageKit photo address.");
+  const preview=new Image();
+  preview.src=url;
+  await preview.decode();
+  return url;
+}
+document.getElementById("uploadBannerImageKit").addEventListener("click",async event=>{
+  const button=event.currentTarget,input=document.getElementById("fBanner");
+  const field=document.getElementById("fBannerImageKit"),status=document.getElementById("bannerImageKitStatus");
+  const file=input.files?.[0];
+  if(!file){status.textContent="Choose a banner photo first.";return;}
+  button.disabled=true;
+  status.textContent="Uploading public banner to ImageKit…";
+  try{
+    if(!(await getAdminSession()))throw Error("Owner login required.");
+    const url=await uploadSitePhoto(await compressImage(file,1600,.82));
+    if(input.files?.[0]!==file||!(await getAdminSession()))return;
+    data.banner=url;
+    input.value="";
+    field.value=url;
+    displayBanner(document.getElementById("bannerPreview"),url);
+    status.textContent="Preview ready. Select SAVE ALL CHANGES to publish.";
+  }catch(error){status.textContent=error.message||"Unable to upload the banner.";}
+  finally{button.disabled=false;}
+});
+document.addEventListener("click",async event=>{
+  const button=event.target.closest("[data-upload-profile-imagekit]");
+  if(!button||button.disabled)return;
+  const input=button.previousElementSibling;
+  const status=button.nextElementSibling;
+  const file=input.files?.[0];
+  if(!file){status.textContent="Choose a public profile photo first.";return;}
+  const profile=input.hasAttribute("data-mphoto")?data.management[+input.dataset.mphoto]:data.members[+input.dataset.memberPhoto];
+  button.disabled=true;
+  status.textContent="Uploading public photo to ImageKit…";
+  try{
+    if(!(await getAdminSession()))throw Error("Owner login required.");
+    const url=await uploadSitePhoto(await compressImage(file));
+    if(!button.isConnected||input.files?.[0]!==file||!(await getAdminSession()))return;
+    profile.photo=url;
+    input.value="";
+    const preview=document.getElementById(button.dataset.photoPreview);
+    preview.src=url;
+    preview.style.display="block";
+    status.textContent="Preview ready. Select SAVE ALL CHANGES to publish.";
+  }catch(error){status.textContent=error.message||"Unable to upload the photo.";}
+  finally{button.disabled=false;}
+});
 function removeBanner(){
   data.banner="";
   document.getElementById("fBanner").value="";
@@ -1106,6 +1170,10 @@ document.addEventListener("change",e=>{const el=e.target;if(!el.matches("[data-g
 async function saveAll(){
   const session=await getAdminSession();
   if(!session){closeAdmin();openAdmin();return}
+  if(document.querySelector("#uploadBannerImageKit:disabled,[data-upload-profile-imagekit]:disabled")){
+    showToast("Wait for the ImageKit upload to finish before saving.");
+    return;
+  }
   try{
     for(const el of document.querySelectorAll("[data-mphoto]"))if(el.files?.[0])data.management[+el.dataset.mphoto].photo=await compressImage(el.files[0]);
     for(const el of document.querySelectorAll("[data-member-photo]"))if(el.files?.[0])data.members[+el.dataset.memberPhoto].photo=await compressImage(el.files[0]);
