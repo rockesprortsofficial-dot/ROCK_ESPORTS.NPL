@@ -816,7 +816,7 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
 </div>
 <div id="socialEdit" class="edit-section"><div class="form-grid" id="socialForm"></div></div>
 <div id="rockNotificationsAdmin" class="edit-section"><div class="setup-ok" style="margin-bottom:14px"><strong>Explicit publishing only:</strong> SAVE ALL CHANGES, drafts and test actions never send notifications. Members are notified only when you press PUBLISH &amp; NOTIFY below. The notice links to the selected website section.</div><div class="form-grid"><div class="field full"><label>Notification title</label><input id="rockNoticeTitle" maxlength="120" placeholder="e.g. ROCK ESPORTS Tournament Update"></div><div class="field full"><label>Message for members</label><textarea id="rockNoticeMessage" rows="5" maxlength="1200" placeholder="Write the official announcement…"></textarea></div><div class="field full"><label>Open this website section when notification is clicked</label><select id="rockNoticeTarget"><option value="home">Home</option><option value="about">About</option><option value="management">Management</option><option value="members">Members</option><option value="statements">Statements</option><option value="tournament">Tournament Center</option><option value="registration">Tournament Registration</option><option value="group-division">Group Division</option><option value="tdm-group-division">TDM Groups Division</option><option value="live-draw">Live Chittha Draw</option><option value="connect">ROCK Connect</option><option value="jersey-preview">Jersey Preview</option><option value="meeting">Meeting</option><option value="rock-meeting-room">ROCK ESPORTS Meeting Room</option><option value="contact">Contact</option><option value="notifications">Notifications</option></select></div></div><button type="button" class="module-btn" id="rockPublishNoticeBtn" onclick="rockPublishAndNotify()">📢 PUBLISH &amp; NOTIFY ALL MEMBERS</button><div class="hint" style="margin-top:12px">Published notifications appear in the public Notifications tab. This is an in-website notification feed; browser push alerts to people who are offline require a separately configured push service.</div><div id="rockNotificationAdminStatus" class="hint" style="margin-top:10px"></div><div class="setup-warning" style="margin-top:14px"><strong>Supabase setup:</strong> The ROCK notifications table and access policies are already configured. This website uses <code>public.rock_notifications</code>. Realtime is enabled by the SQL setup.</div></div>
-<div id="rockVisitorsAdmin" class="edit-section"><div class="setup-ok" style="margin-bottom:14px"><strong>ROCK ESPORTS VISITOR RECORD</strong><br>यो विवरण Owner/Admin ले मात्र हेर्न पाउनुहुन्छ। Visitor को नाम र आएको समय सुरक्षित रूपमा database मा राखिन्छ।</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button type="button" class="module-btn" onclick="rockLoadVisitorRecords()">↻ REFRESH VISITORS</button><span id="rockVisitorCount" class="hint">Loading visitor count…</span></div><div class="rock-reg-admin-table-wrap"><table class="rock-reg-admin-table" style="min-width:420px"><thead><tr><th>#</th><th>VISITOR NAME</th><th>VISIT DATE &amp; TIME</th></tr></thead><tbody id="rockVisitorRows"><tr><td colspan="3">Loading visitor records…</td></tr></tbody></table></div><p id="rockVisitorAdminStatus" class="hint" style="margin-top:12px"></p></div>
+<div id="rockVisitorsAdmin" class="edit-section"><div class="setup-ok" style="margin-bottom:14px"><strong>ROCK ESPORTS VISITOR RECORD</strong><br>यो विवरण Owner/Admin ले मात्र हेर्न पाउनुहुन्छ। Visitor को नाम र आएको समय सुरक्षित रूपमा database मा राखिन्छ।</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button type="button" class="module-btn" onclick="rockLoadVisitorRecords()">↻ REFRESH VISITORS</button><button type="button" class="module-btn" id="rockVisitorTrashToggle" aria-pressed="false">SHOW TRASH</button><button type="button" class="module-btn" id="rockVisitorTrashAction" disabled>MOVE SELECTED TO TRASH</button><span id="rockVisitorCount" class="hint">Loading visitor count…</span></div><div class="rock-reg-admin-table-wrap"><table class="rock-reg-admin-table" style="min-width:420px"><thead><tr><th>#</th><th>VISITOR NAME</th><th>VISIT DATE &amp; TIME</th><th>SELECT</th></tr></thead><tbody id="rockVisitorRows"><tr><td colspan="4">Loading visitor records…</td></tr></tbody></table></div><p id="rockVisitorAdminStatus" role="status" class="hint" style="margin-top:12px"></p></div>
 <div class="savebar"><button class="reset" onclick="resetAll()">Reset Demo Data</button><button class="save" onclick="saveAll()">✓ SAVE ALL CHANGES</button></div>
 </div></div>
 <div class="toast" id="toast">Saved successfully.</div>
@@ -1878,7 +1878,7 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  async function isOwner(){try{const {data:{session}}=await sb.auth.getSession();return !!(session?.user?.email&&session.user.email.toLowerCase()==='rockesprorts.official@gmail.com')}catch(e){return false}}
  async function saveVisitor(name){try{const {error}=await sb.from('rock_esports_visitors').insert({visitor_name:name,visited_at:new Date().toISOString()});if(error)throw error;return true}catch(e){console.warn('Visitor record was not saved. Check visitor tracking SQL/RLS setup:',e.message);return false}}
- async function visitorAnswer(q){if(!/visitor|visitors|आगन्तुक|भिजिटर|को को आएका|कुन कुन नाम|नामहरू आएका/.test(q.toLowerCase()))return null;if(!(await isOwner()))return 'यो Visitor Record निजी विवरण हो। Owner/Admin login भएको अवस्थामा मात्र हेर्न मिल्छ। / Visitor records are private and available to the authorized Owner/Admin only.';try{const {data,error}=await sb.from('rock_esports_visitors').select('visitor_name,visited_at').order('visited_at',{ascending:false}).limit(100);if(error)throw error;if(!data?.length)return 'अहिलेसम्म Visitor Record भेटिएन।';return 'ROCK ESPORTS VISITOR RECORD\n'+data.map((r,i)=>(i+1)+'. '+r.visitor_name+' — '+new Date(r.visited_at).toLocaleString()).join('\n')}catch(e){return 'Visitor database setup पूरा भएको छैन। Admin मा Visitor Record हेर्नुअघि दिएको SQL setup चलाउनुहोस्। / '+e.message}}
+ async function visitorAnswer(q){if(!/visitor|visitors|आगन्तुक|भिजिटर|को को आएका|कुन कुन नाम|नामहरू आएका/.test(q.toLowerCase()))return null;if(!(await isOwner()))return 'यो Visitor Record निजी विवरण हो। Owner/Admin login भएको अवस्थामा मात्र हेर्न मिल्छ। / Visitor records are private and available to the authorized Owner/Admin only.';try{const {data,error}=await sb.from('rock_esports_visitors').select('visitor_name,visited_at').is('trashed_at',null).order('visited_at',{ascending:false}).limit(100);if(error)throw error;if(!data?.length)return 'अहिलेसम्म Visitor Record भेटिएन।';return 'ROCK ESPORTS VISITOR RECORD\n'+data.map((r,i)=>(i+1)+'. '+r.visitor_name+' — '+new Date(r.visited_at).toLocaleString()).join('\n')}catch(e){return 'Visitor database setup पूरा भएको छैन। Admin मा Visitor Record हेर्नुअघि दिएको SQL setup चलाउनुहोस्। / '+e.message}}
  function localReply(q){const ne=detectLang(q)==='ne',s=q.toLowerCase();if(/hello|hi\b|namaste|नमस्कार|नमस्ते|हेलो/.test(s))return ne?'नमस्कार! 😊 तपाईंलाई ROCK ESPORTS मा स्वागत छ। के जानकारी चाहियो?':'Hello! 😊 Welcome to ROCK ESPORTS. What would you like to know?';if(/tournament|टुर्नामेन्ट|प्रतियोगिता/.test(s))return ne?'ROCK ESPORTS का Tournament सम्बन्धी जानकारीका लागि वेबसाइटको TOURNAMENT section हेर्नुहोस्। Registration खुला छ कि छैन भन्ने कुरा पछिल्लो आधिकारिक सूचनाबाट पुष्टि गर्नुहोस्।':'Please check the TOURNAMENT section for event details and the latest official registration notice.';if(/register|registration|join|दर्ता|भाग लिन|खेल्न/.test(s))return ne?'Tournament मा सहभागी हुन TOURNAMENT section र आधिकारिक Registration सूचना हेर्नुहोस्।':'To participate, visit the TOURNAMENT section and follow the official registration notice.';if(/about|who are|rock esports|रक एस्पोर्ट्स|परिचय/.test(s))return ne?'ROCK ESPORTS को वेबसाइटमा Team, Management, Tournament र Community सम्बन्धी जानकारी पाउन सक्नुहुन्छ।':'Explore the Team, Management, Tournament, and Community sections of the ROCK ESPORTS website.';if(/contact|email|सम्पर्क|इमेल/.test(s))return ne?'सम्पर्कका लागि वेबसाइटको CONTACT section मा उपलब्ध आधिकारिक विवरण प्रयोग गर्नुहोस्।':'Please use the official details in the CONTACT section.';if(/meeting|discord|मीटिङ|बैठक/.test(s))return ne?'Meeting र Community सम्बन्धी जानकारीका लागि MEETING तथा CONNECT section हेर्नुहोस्।':'Please check the MEETING and CONNECT sections.';return ne?'तपाईंको प्रश्नका लागि धन्यवाद! 🙏 सही जानकारीका लागि ROCK ESPORTS Admin/Management सँग सम्पर्क गर्नुहोस्।':'Thanks for your question! 🙏 For accurate information, please contact ROCK ESPORTS Admin/Management.'}
  async function ask(q){q=q.trim();if(!q)return;
    if(askingName){visitorName=q.slice(0,100);askingName=false;add(visitorName,'user');input.value='';input.placeholder='Ask ROCK anything… / ROCK लाई सोध्नुहोस्';const saved=await saveVisitor(visitorName);add('Thank you, '+visitorName+'! 😊 You can ask me anything. / धन्यवाद '+visitorName+'! ROCK ESPORTS मा स्वागत छ।','bot');if(saved)add('Your visit has been recorded. / तपाईंको आगमन सुरक्षित गरिएको छ।','bot');else add('तपाईंको स्वागत छ। Visitor record database setup पूरा भएपछि मात्र सुरक्षित हुनेछ।','bot');minimize();showPopup('Hi '+visitorName+'! You can ask me anything. / मलाई जे पनि सोध्न सक्नुहुन्छ।');pulseReminder();return}
@@ -1894,7 +1894,88 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
  skip.addEventListener('click',()=>{introTimers.forEach(clearTimeout);finishIntro()});
  // Run once per page arrival: 5-second welcome, then 15-second full-screen unity message.
  runIntro();
- window.rockLoadVisitorRecords=async function(){const rows=document.getElementById('rockVisitorRows'),count=document.getElementById('rockVisitorCount'),status=document.getElementById('rockVisitorAdminStatus');if(!rows)return;rows.innerHTML='<tr><td colspan="3">Loading visitor records…</td></tr>';if(!(await isOwner())){rows.innerHTML='<tr><td colspan="3">Owner/Admin login required.</td></tr>';status.textContent='कृपया Owner/Admin account बाट login गर्नुहोस्।';return}try{const {data,error}=await sb.from('rock_esports_visitors').select('visitor_name,visited_at').order('visited_at',{ascending:false}).limit(500);if(error)throw error;count.textContent=(data?.length||0)+' visitor record(s)';if(!data?.length){rows.innerHTML='<tr><td colspan="3">No visitor records yet.</td></tr>';status.textContent='Visitor records database मा सुरक्षित भएपछि यहाँ देखिनेछन्।';return}rows.innerHTML=data.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.visitor_name)+'</td><td>'+esc(new Date(r.visited_at).toLocaleString())+'</td></tr>').join('');status.textContent='Private Owner/Admin report.'}catch(e){rows.innerHTML='<tr><td colspan="3">Visitor database setup is required.</td></tr>';count.textContent='Not connected';status.textContent='पहिले visitor-tracking-setup.sql लाई Supabase SQL Editor मा चलाउनुहोस्। '+e.message}};
+
+ let showVisitorTrash=false;
+ let visitorChangeInProgress=false;
+ let visitorLoadRequest=0;
+ const visitorRows=document.getElementById("rockVisitorRows");
+ const visitorToggle=document.getElementById("rockVisitorTrashToggle");
+ const visitorAction=document.getElementById("rockVisitorTrashAction");
+ const visitorStatus=document.getElementById("rockVisitorAdminStatus");
+ const visitorCount=document.getElementById("rockVisitorCount");
+ function selectedVisitors(){
+   return [...visitorRows.querySelectorAll("[data-visitor-mark]:checked")].map(input=>input.value);
+ }
+ function updateVisitorAction(){
+   const count=selectedVisitors().length;
+   visitorAction.disabled=visitorChangeInProgress||count===0;
+   visitorAction.textContent=(showVisitorTrash?"RESTORE SELECTED":"MOVE SELECTED TO TRASH")+(count?" ("+count+")":"");
+ }
+ function visitorMessage(message){
+   visitorRows.innerHTML='<tr><td colspan="4">'+esc(message)+'</td></tr>';
+   updateVisitorAction();
+ }
+ window.rockLoadVisitorRecords=async function(){
+   const request=++visitorLoadRequest;
+   const trash=showVisitorTrash;
+   visitorMessage("Loading visitor records…");
+   visitorCount.textContent="";
+   visitorStatus.textContent="";
+   try{
+     if(!(await isOwner()))throw Error("Owner login required.");
+     let query=sb.from("rock_esports_visitors").select("id,visitor_name,visited_at");
+     query=trash?query.not("trashed_at","is",null):query.is("trashed_at",null);
+     const {data,error}=await query.order("visited_at",{ascending:false}).order("id",{ascending:false}).limit(500);
+     if(error)throw error;
+     if(request!==visitorLoadRequest)return;
+     visitorCount.textContent=(data?.length||0)+(trash?" in Trash":" visitor record(s)")+(data?.length===500?" (latest 500)":"");
+     if(!data?.length){
+       visitorMessage(trash?"Visitor Trash is empty.":"No active visitor records.");
+       return;
+     }
+     visitorRows.innerHTML=data.map((record,i)=>{
+       const name=esc(record.visitor_name);
+       return '<tr><td>'+(i+1)+'</td><td>'+name+'</td><td>'+esc(new Date(record.visited_at).toLocaleString())+
+         '</td><td><input type="checkbox" data-visitor-mark value="'+esc(record.id)+'" aria-label="Select visitor '+(i+1)+'"></td></tr>';
+     }).join("");
+     updateVisitorAction();
+   }catch(error){
+     if(request!==visitorLoadRequest)return;
+     visitorMessage("Could not load visitor records.");
+     visitorStatus.textContent=error.message;
+   }
+ };
+ visitorRows.addEventListener("change",updateVisitorAction);
+ visitorToggle.addEventListener("click",async()=>{
+   if(visitorChangeInProgress||!(await isOwner()))return;
+   showVisitorTrash=!showVisitorTrash;
+   visitorToggle.setAttribute("aria-pressed",String(showVisitorTrash));
+   visitorToggle.textContent=showVisitorTrash?"SHOW ACTIVE VISITORS":"SHOW TRASH";
+   await window.rockLoadVisitorRecords();
+ });
+ visitorAction.addEventListener("click",async()=>{
+   if(visitorChangeInProgress)return;
+   const ids=selectedVisitors();
+   if(!ids.length)return;
+   const restore=showVisitorTrash;
+   if(!confirm((restore?"Restore ":"Move to Trash: ")+ids.length+" visitor record(s)?"))return;
+   visitorChangeInProgress=true;
+   visitorToggle.disabled=true;
+   updateVisitorAction();
+   try{
+     if(!(await isOwner()))throw Error("Owner login required.");
+     const {data,error}=await sb.rpc("rock_set_visitors_trashed",{visitor_ids:ids,move_to_trash:!restore});
+     if(error)throw error;
+     await window.rockLoadVisitorRecords();
+     if(!visitorStatus.textContent)visitorStatus.textContent=data+(restore?" visitor record(s) restored.":" visitor record(s) moved to Trash.");
+   }catch(error){
+     visitorStatus.textContent=error.message||"Could not update selected visitor records.";
+   }finally{
+     visitorChangeInProgress=false;
+     visitorToggle.disabled=false;
+     updateVisitorAction();
+   }
+ });
 })();
 </script>
 
