@@ -122,4 +122,4 @@ if($('connect')&&!document.querySelector('script[src*="rock-connect.js"]')){
 // Classic team selection uses the existing Tournament group editor and saved groups.
 (()=>{const s=document.createElement('script');s.src=new URL('rock-classic-groups.js?v=1',document.baseURI).href;document.head.appendChild(s);})();
 // Classic registration keeps the existing TDM form and uses local image compression.
-(()=>{const s=document.createElement('script');s.src=new URL('rock-classic-registration.js?v=1',document.baseURI).href;document.head.appendChild(s);})();
+(()=>{const s=document.createElement('script');s.src=new URL('rock-classic-registration.js?v=2',document.baseURI).href;document.head.appendChild(s);})();

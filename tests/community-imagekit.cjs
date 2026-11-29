@@ -10,13 +10,28 @@ function setup(overrides={}) {
   const config={ROCK_IMAGEKIT_PRIVATE_KEY:'test-only-key',ROCK_IMAGEKIT_PUBLIC_KEY:'test-only-public',ROCK_IMAGEKIT_URL_ENDPOINT:'https://ik.imagekit.io/test',ROCK_IMAGEKIT_ENABLED:'true',SUPABASE_URL:'https://database.test',SUPABASE_ANON_KEY:'test-only-anon',...overrides};
   let handler,posts=[],files=[],file={},accountUser={id:uid,email:'member@example.test'},dbFailure=false;
   const requests=[];
-  const context=vm.createContext({TextEncoder,TextDecoder,Uint8Array,crypto,atob,btoa,Request,Response,URL,
+  const uploadedRegistrations=new Map();
+  const context=vm.createContext({TextEncoder,TextDecoder,Uint8Array,crypto,atob,btoa,Request,Response,URL,File,Blob,FormData,
     Deno:{env:{get:key=>config[key]},serve:fn=>{handler=fn;}},
     fetch:async(address,options={})=>{
       requests.push({address,options});
       const url=new URL(address);let result;
       if(url.pathname==='/auth/v1/user')return Response.json(accountUser,{status:accountUser.id?200:401});
-      if(url.pathname.startsWith('/rest/v1/')) {
+      if(url.pathname==='/rest/v1/rpc/rock_reserve_imagekit_registration')return Response.json({allowed:true});
+      if(url.pathname==='/rest/v1/rpc/rock_save_imagekit_registration')return Response.json(JSON.parse(options.body).registration.registration_code);
+      if(url.host==='upload.imagekit.io'){
+        const data=options.body, id=String(uploadedRegistrations.size+1).padStart(24,'0');
+        assert.equal(data.get('isPrivateFile'),'true');
+        assert.equal(data.get('overwriteFile'),'false');
+        const uploaded={fileId:id,filePath:data.get('folder')+'/'+data.get('fileName'),isPrivateFile:true,size:data.get('file').size};
+        uploadedRegistrations.set(id,uploaded);
+        return Response.json(uploaded);
+      }
+      const uploadId=url.pathname.match(/^\/v1\/files\/([0-9]{24})\/details$/)?.[1];
+      if(uploadId&&uploadedRegistrations.has(uploadId))return Response.json(uploadedRegistrations.get(uploadId));
+      if(url.pathname==='/rest/v1/rock_registration_media_links'){
+        result=file.registrationMapping?[file.registrationMapping]:[];
+      } else if(url.pathname.startsWith('/rest/v1/')) {
         if(dbFailure)return Response.json({},{status:503});
         if(options.method==='POST') { const data=JSON.parse(options.body); posts=[{...data,id:postId}];result=posts; }
         else if(options.method==='DELETE'){posts=[];return new Response(null,{status:204});}
@@ -32,7 +47,10 @@ function setup(overrides={}) {
     const response=await handler(new Request('https://functions.test',{method:'POST',headers:{authorization:auth,origin},body:JSON.stringify(body)}));
     return {status:response.status,body:await response.json()};
   }
-  return {call,requests,posts:value=>{posts=value;},files:value=>{files=value;},file:value=>{file=value;},user:value=>{accountUser=value;},dbFailure:()=>{dbFailure=true;}};
+  async function submit(body){
+    return handler(new Request('https://functions.test',{method:'POST',headers:{origin:'https://rockesprortsofficial-dot.github.io'},body}));
+  }
+  return {call,submit,requests,posts:value=>{posts=value;},files:value=>{files=value;},file:value=>{file=value;},user:value=>{accountUser=value;},dbFailure:()=>{dbFailure=true;}};
 }
 (async()=>{
   const disabled=setup({ROCK_IMAGEKIT_ENABLED:'false'});
@@ -42,6 +60,37 @@ function setup(overrides={}) {
   assert.equal((await missing.call({action:'config'})).body.enabled,false);
   const app=setup();
   const site=setup();
+  const registration=setup();
+  const uploader=setup({SUPABASE_SERVICE_ROLE_KEY:'test-service-only'});
+  for(const tournament_type of ['TDM','CLASSIC']){
+    const form=new FormData(),classic=tournament_type==='CLASSIC';
+    form.set('registration',JSON.stringify({id:uid,registration_code:'ROCK-DEMO',tournament_type,classic_players:classic?[{},{},{},{}]:[]}));
+    const mockImage=new File([Uint8Array.of(255,216,255,0)],'test.jpg',{type:'image/jpeg'});
+    form.set('team-logo',mockImage);
+    for(const slot of classic?['player-1-photo','player-2-photo','player-3-photo','player-4-photo']:['player-photo'])form.set(slot,mockImage);
+    const result=await uploader.submit(form);
+    assert.equal(result.status,200);
+    assert.deepEqual(await result.json(),{code:'ROCK-DEMO'});
+    const saved=JSON.parse(uploader.requests.filter(r=>r.address.endsWith('/rock_save_imagekit_registration')).at(-1).options.body);
+    assert.equal(saved.media.length,classic?5:2);
+    assert.equal(saved.registration.team_logo_path,'registrations/'+uid+'/team-logo.jpg');
+    if(classic)assert.equal(saved.registration.classic_players[3].player_photo_path,'registrations/'+uid+'/player-4-photo.jpg');
+  }
+  const storagePath='registrations/123/player-photo.jpg';
+  const registrationPath='/rock-registration/'+uid+'.jpg';
+  const viewRegistration={action:'view_registration_photo',storagePath};
+  assert.equal((await registration.call(viewRegistration,'')).status,401);
+  assert.equal((await registration.call(viewRegistration)).status,403);
+  registration.user({id:uid,email:'rockesprorts.official@gmail.com'});
+  assert.equal((await registration.call(viewRegistration)).body.url,null);
+  const registrationMapping={storage_path:storagePath,imagekit_file_id:fileId,imagekit_path:registrationPath};
+  registration.file({registrationMapping,filePath:registrationPath,isPrivateFile:false});
+  assert.equal((await registration.call(viewRegistration)).status,503);
+  registration.file({registrationMapping,filePath:registrationPath,isPrivateFile:true});
+  assert.equal((await registration.call({action:'registration_photo_paths'})).body.paths[0],storagePath);
+  const privateRegistrationUrl=new URL((await registration.call(viewRegistration)).body.url);
+  assert.equal(privateRegistrationUrl.pathname,'/test'+registrationPath);
+  assert.equal(privateRegistrationUrl.searchParams.get('ik-s'),createHmac('sha1','test-only-key').update(registrationPath.slice(1)+privateRegistrationUrl.searchParams.get('ik-t')).digest('hex'));
   assert.equal((await site.call({action:'prepare_site_photo',size:900})).status,403);
   site.user({id:uid,email:'rockesprorts.official@gmail.com'});
   assert.equal((await site.call({action:'prepare_site_photo',size:5000001})).status,400);
