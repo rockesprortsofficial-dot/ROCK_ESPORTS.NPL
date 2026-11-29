@@ -98,6 +98,13 @@ function setup(overrides={}) {
   const signed=new URL(view.body.url);
   assert.equal(signed.origin,'https://ik.imagekit.io');
   assert.equal(signed.searchParams.get('ik-s'),createHmac('sha1','test-only-key').update(uploaded.filePath.slice(1)+signed.searchParams.get('ik-t')).digest('hex'));
+  const videoPath=uploaded.filePath.replace(/\.png$/,'.mp4');
+  app.file({...uploaded,filePath:videoPath});
+  const videoView=await app.call({action:'view',postId},'');
+  const videoUrl=new URL(videoView.body.url);
+  assert.equal(videoUrl.pathname,'/test/tr:orig-true'+videoPath);
+  assert.equal(videoUrl.searchParams.get('ik-s'),createHmac('sha1','test-only-key').update('tr:orig-true'+videoPath+videoUrl.searchParams.get('ik-t')).digest('hex'));
+  app.file(uploaded);
   app.posts([]); assert.equal((await app.call({action:'view',postId},'')).status,404);
   app.posts([{id:postId,author_id:postId,media_path:'ik:'+fileId}]);
   assert.equal((await app.call({action:'remove',postId})).status,403);

@@ -74,9 +74,10 @@ async function storageRoom(size) {
 async function signedView(path) {
   if(!validPath(path))fail("Invalid media path");
   const expiry=Math.floor(Date.now()/1000)+3600;
-  // Official ImageKit signing: path relative to endpoint, then expiry; no transformations.
-  const signature=Array.from(await hmac(path.slice(1)+expiry,"SHA-1"),b=>b.toString(16).padStart(2,"0")).join("");
-  return endpoint+path+"?ik-t="+expiry+"&ik-s="+signature;
+  // Preserve browser-playable original video bytes and sign the exact delivery path.
+  const deliveryPath=/\.(mp4|webm|mov)$/.test(path)?"/tr:orig-true"+path:path;
+  const signature=Array.from(await hmac(deliveryPath.slice(1)+expiry,"SHA-1"),b=>b.toString(16).padStart(2,"0")).join("");
+  return endpoint+deliveryPath+"?ik-t="+expiry+"&ik-s="+signature;
 }
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
