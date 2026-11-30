@@ -1998,7 +1998,73 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
  async function saveVisitor(name){try{const {error}=await sb.from('rock_esports_visitors').insert({visitor_name:name,visited_at:new Date().toISOString()});if(error)throw error;return true}catch(e){console.warn('Visitor record was not saved. Check visitor tracking SQL/RLS setup:',e.message);return false}}
  async function visitorAnswer(q){if(!/visitor|visitors|आगन्तुक|भिजिटर|को को आएका|कुन कुन नाम|नामहरू आएका/.test(q.toLowerCase()))return null;if(!(await isOwner()))return 'यो Visitor Record निजी विवरण हो। Owner/Admin login भएको अवस्थामा मात्र हेर्न मिल्छ। / Visitor records are private and available to the authorized Owner/Admin only.';try{const {data,error}=await sb.from('rock_esports_visitors').select('visitor_name,visited_at').is('trashed_at',null).order('visited_at',{ascending:false}).limit(100);if(error)throw error;if(!data?.length)return 'अहिलेसम्म Visitor Record भेटिएन।';return 'ROCK ESPORTS VISITOR RECORD\n'+data.map((r,i)=>(i+1)+'. '+r.visitor_name+' — '+new Date(r.visited_at).toLocaleString()).join('\n')}catch(e){return 'Visitor database setup पूरा भएको छैन। Admin मा Visitor Record हेर्नुअघि दिएको SQL setup चलाउनुहोस्। / '+e.message}}
  function localReply(q){const ne=detectLang(q)==='ne',s=q.toLowerCase();if(/hello|hi\b|namaste|नमस्कार|नमस्ते|हेलो/.test(s))return ne?'नमस्कार! 😊 तपाईंलाई ROCK ESPORTS मा स्वागत छ। के जानकारी चाहियो?':'Hello! 😊 Welcome to ROCK ESPORTS. What would you like to know?';if(/tournament|टुर्नामेन्ट|प्रतियोगिता/.test(s))return ne?'ROCK ESPORTS का Tournament सम्बन्धी जानकारीका लागि वेबसाइटको TOURNAMENT section हेर्नुहोस्। Registration खुला छ कि छैन भन्ने कुरा पछिल्लो आधिकारिक सूचनाबाट पुष्टि गर्नुहोस्।':'Please check the TOURNAMENT section for event details and the latest official registration notice.';if(/register|registration|join|दर्ता|भाग लिन|खेल्न/.test(s))return ne?'Tournament मा सहभागी हुन TOURNAMENT section र आधिकारिक Registration सूचना हेर्नुहोस्।':'To participate, visit the TOURNAMENT section and follow the official registration notice.';if(/about|who are|rock esports|रक एस्पोर्ट्स|परिचय/.test(s))return ne?'ROCK ESPORTS को वेबसाइटमा Team, Management, Tournament र Community सम्बन्धी जानकारी पाउन सक्नुहुन्छ।':'Explore the Team, Management, Tournament, and Community sections of the ROCK ESPORTS website.';if(/contact|email|सम्पर्क|इमेल/.test(s))return ne?'सम्पर्कका लागि वेबसाइटको CONTACT section मा उपलब्ध आधिकारिक विवरण प्रयोग गर्नुहोस्।':'Please use the official details in the CONTACT section.';if(/meeting|discord|मीटिङ|बैठक/.test(s))return ne?'Meeting र Community सम्बन्धी जानकारीका लागि MEETING तथा CONNECT section हेर्नुहोस्।':'Please check the MEETING and CONNECT sections.';return ne?'तपाईंको प्रश्नका लागि धन्यवाद! 🙏 सही जानकारीका लागि ROCK ESPORTS Admin/Management सँग सम्पर्क गर्नुहोस्।':'Thanks for your question! 🙏 For accurate information, please contact ROCK ESPORTS Admin/Management.'}
+ const chatTabs=[
+   ['finance-management','Finance Management System',/\b(finance|accounting|expenses?|income|budget)\b|फाइनान्स|आम्दानी|खर्च|आर्थिक|hisaab|hisab/],
+   ['rock-meeting-room','ROCK ESPORTS Meeting Room',/\b(private meeting|meeting room|rock esports meeting|member meeting)\b|निजी बैठक|मिटिङ रुम|मिटिङ कोठा/],
+   ['results','Results',/\b(results?|winners?|mvp|scores?|placements?|ko jityo|kasle jityo)\b|नतिजा|नतीजा|विजेता|परिणाम|जित्यो|रिजल्ट|rijalt/],
+   ['registration','Registration',/\b(register|registration|sign up|apply|darta|darpaa|bhag lina|form bhar)\b|दर्ता|रजिस्ट्रेसन|रजिस्टर|भाग लिन|फारम/],
+   ['tdm-group-division','TDM Groups Division',/\btdm\b.*(?:group|bracket|division|samuh)|(?:group|bracket|division|samuh).*\btdm\b|टिडिएम.*(?:समूह|ग्रुप)|(?:समूह|ग्रुप).*टिडिएम/],
+   ['wow-tournament','WOW Group Division',/\b(?:wow\b.*(?:group|division|tournament|draw)|(?:group|division)\b.*\bwow)\b|(?:वाउ|डब्लुओडब्लु).*(?:समूह|ग्रुप)/],
+   ['group-division','Classic Group Division',/\b(?:classic\b.*(?:group|division|bracket|samuh)|(?:group|division|bracket)\b.*\bclassic|group division)\b|क्लासिक.*(?:समूह|ग्रुप)|समूह विभाजन/],
+   ['live-draw','Live Draw',/\b(live draw|draw|chit|chithi|lottery|chittha)\b|लाइभ ड्र|ड्र खोल|चिठ्ठा|गोलाप्रथा/],
+   ['live-broadcast','Live Broadcast',/\b(live(?: stream| broadcast)?|livestream|broadcast|stream(?:ing)?)\b|लाइभ|प्रत्यक्ष प्रसारण|प्रसारण/],
+   ['contact','Contact',/\b(contact|phone|email address|samparka|sampark|number dinu)\b|सम्पर्क|संपर्क|फोन नम्बर|इमेल ठेगाना/],
+   ['notifications','Notifications',/\b(notifications?|announcements?|alerts?|suchana|soochana|notice)\b|सूचना|नोटिफिकेसन|घोषणा/],
+   ['jersey-preview','Jersey Preview',/\b(jersey|joursey|tshirt|t-shirt|uniform)\b|जर्सी|जर्सि|पोशाक/],
+   ['rockCommunityFeed','Community',/\b(community|community feed|feed|posts?|samudaya|samuday)\b|समुदाय|कम्युनिटी|पोस्ट/],
+   ['connect','Connect',/\b(connect|chat|messenger|messages?|samvad)\b|च्याट|सन्देश|मेसेज|कनेक्ट/],
+   ['meeting','Meeting',/\b(meetings?|baithak|miting|mitin|meeting join)\b|बैठक|मिटिङ|मिटिंग|भेटघाट/],
+   ['management','Management',/\b(management|manage(?:ment)? team|staff|admins?|byabasthapan|vyavasthapan)\b|व्यवस्थापन|म्यानेजमेन्ट|व्यवस्थापक/],
+   ['members','Members',/\b(members?|roster|sadasya|sadashya)\b|सदस्य|मेम्बर/],
+   ['statements','Statements',/\b(statements?|baktabya|baktavya|bayaan)\b|वक्तव्य|बक्तव्य|स्टेटमेन्ट|बयान/],
+   ['about','About',/\b(about(?: us)?|who are you|history|parichaya|parichay|barema)\b|परिचय|बारेमा|हाम्रो बारे|इतिहास/],
+   ['tournament','Tournament',/\b(tournaments?|competition|events?|pratiyogita|tournament schedule)\b|टुर्नामेन्ट|प्रतियोगिता|खेलतालिका/],
+   ['home','Home',/\b(home|homepage|main page|griha prishtha|mukhya page)\b|गृहपृष्ठ|गृह पृष्ठ|मुख्य पेज|होम/],
+ ];
+ let pendingChatTab=null;
+ const chatYes=/^(?:yes(?: please)?|okay|ok(?:ay)? (?:please|open it|sure)|ok|sure|please do|go ahead|open it|la(?: la)?|lala|hun(?:ch|x|c|sh)a|hunchha|thik cha|thik xa|khol(?:nu|dinu|dinus|deu)|हो|हो नि|ल|ल ल|लल|हुन्छ|हुन्च|ठिक छ|ठीक छ|खोल्नुहोस्|खोल्नु|खोलिदिनुहोस्|खोलिदिनु|खोल्दिनु|खोलिदेऊ|खोल्देऊ)$/iu;
+ const chatNo=/^(?:no(?: thanks)?|nope|cancel|not now|don't open|hoina|haina|pardaina|nakholnu|होइन|हुँदैन|पर्दैन|नखोल्नु|अहिले पर्दैन|रद्द)$/iu;
+ function matchChatTab(question){
+   const s=question.toLowerCase().normalize('NFKC').replace(/[?!.।,]+$/u,'').trim();
+   const named=chatTabs.find(([,label])=>s===label.toLowerCase());
+   if(named)return named;
+   const specific=chatTabs.filter(([,label,match])=>label!=='About'&&label!=='Tournament'&&match.test(s));
+   if(specific.some(([id])=>id==='rock-meeting-room'))return specific.find(([id])=>id==='rock-meeting-room');
+   if(specific.some(([id])=>id==='live-draw'))return specific.find(([id])=>id==='live-draw');
+   const group=specific.find(([id])=>id==='tdm-group-division'||id==='wow-tournament');
+   if(group&&specific.every(([id])=>id===group[0]||id==='group-division'))return group;
+   if(specific.length===1)return specific[0];
+   if(specific.length>1)return null;
+   return chatTabs.find(([,label,match])=>label==='Tournament'&&match.test(s))
+     ||chatTabs.find(([,label,match])=>label==='About'&&match.test(s))||null;
+ }
+ function handleChatTab(question){
+   const response=question.normalize('NFKC').trim().replace(/[?!.।,]+$/u,'').trim();
+   const pending=pendingChatTab;
+   pendingChatTab=null;
+   const approved=chatYes.test(response)||/^(?:ok(?:ay)?|yes)\s+(?:la|ल|हुन्छ)$/iu.test(response);
+   if(pending&&(approved||chatNo.test(response))){
+     add(question,'user');input.value='';
+     if(chatNo.test(response)){add('ठीक छ, ट्याब खोलिनँ। / Okay, I’ll leave the tab closed.','bot');return true}
+     const [id,label]=pending;
+     const link=document.querySelector('.nav-inner a[href="#'+id+'"]');
+     if(!link&&!document.getElementById(id)){add(label+' अहिले उपलब्ध छैन। / '+label+' is unavailable.','bot');return true}
+     if(link)link.click();
+     else location.hash=id;
+     add(label+' खोलियो। / Opened '+label+'.','bot');
+     minimize();
+     return true;
+   }
+   if(/visitor record|आगन्तुक विवरण|भिजिटर रेकर्ड|admin\s*\/\s*edit/i.test(question))return false;
+   const tab=matchChatTab(question);
+   if(!tab)return false;
+   pendingChatTab=tab;
+   add(question,'user');input.value='';
+   add(tab[1]+' ट्याब खोलिदिऊँ? / Would you like me to open '+tab[1]+'?','bot');
+   return true;
+ }
  async function ask(q){q=q.trim();if(!q)return;
+   if(handleChatTab(q))return;
    if(askingName){visitorName=q.slice(0,100);askingName=false;add(visitorName,'user');input.value='';input.placeholder='Ask ROCK anything… / ROCK लाई सोध्नुहोस्';const saved=await saveVisitor(visitorName);add('Thank you, '+visitorName+'! 😊 You can ask me anything. / धन्यवाद '+visitorName+'! ROCK ESPORTS मा स्वागत छ।','bot');if(saved)add('Your visit has been recorded. / तपाईंको आगमन सुरक्षित गरिएको छ।','bot');else add('तपाईंको स्वागत छ। Visitor record database setup पूरा भएपछि मात्र सुरक्षित हुनेछ।','bot');minimize();showPopup('Hi '+visitorName+'! You can ask me anything. / मलाई जे पनि सोध्न सक्नुहुन्छ।');pulseReminder();return}
    add(q,'user');input.value='';send.disabled=true;const waiting=add('Thinking…','bot');
    try{const vAnswer=await visitorAnswer(q);if(vAnswer){waiting.textContent=vAnswer;return}const endpoint=typeof SUPABASE_URL!=='undefined'?SUPABASE_URL+'/functions/v1/rock-ai-chat':null;const key=typeof SUPABASE_KEY!=='undefined'?SUPABASE_KEY:null;if(!endpoint||!key)throw new Error('AI service is not configured');const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':key,'Authorization':'Bearer '+key},body:JSON.stringify({message:q,language:detectLang(q),source:'website',visitor_name:visitorName})});if(!response.ok)throw new Error('AI service unavailable');const data=await response.json();const answer=data.reply||data.answer||data.message;if(!answer)throw new Error('Empty AI response');waiting.textContent=answer}
