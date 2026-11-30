@@ -767,7 +767,8 @@
   });
 
   function showSelectedTab() {
-    const routeIds = new Set([...nav.querySelectorAll('a[href^="#"]')].map((a) => a.hash.slice(1)).filter((id) => document.getElementById(id)));
+    const links = (nav.closest("nav") || nav).querySelectorAll('a[href^="#"]');
+    const routeIds = new Set([...links].map((a) => a.hash.slice(1)).filter((id) => document.getElementById(id)));
     routeIds.add("rockCommunityFeed");
     let raw = "";
     try { raw = decodeURIComponent(location.hash.slice(1)); } catch (_) {}
@@ -784,7 +785,7 @@
       const visible = item.id === selected || (item.id === "rockRegAnnouncement" && ["tournament", "registration"].includes(selected));
       item.classList.toggle("rock-tab-hidden", !visible);
     });
-    nav.querySelectorAll('a[href^="#"]').forEach((item) => {
+    links.forEach((item) => {
       const active = item.hash.slice(1) === selected;
       item.classList.toggle("rock-active-nav", active);
       if (active) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current");

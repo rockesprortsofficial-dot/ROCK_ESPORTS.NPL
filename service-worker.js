@@ -16,12 +16,12 @@ self.addEventListener('fetch', (event) => {
         const index = source.toLowerCase().lastIndexOf("</body>");
         return index < 0 ? source + snippet : source.slice(0, index) + snippet + source.slice(index);
       };
-      html = html.replaceAll('rock-community-feed.js', 'rock-community-feed-v2.js?media=community-20261106-mux');
+      html = html.replaceAll('rock-community-feed.js', 'rock-community-feed-v2.js?media=global-nav-20261201');
       html = html.replace('rock-wow.js?v=1','rock-wow.js?v=4').replace('rock-wow.css?v=1','rock-wow.css?v=4');
       html = html.replace('rock-pwa.js?pwa=call-device-check-20261031b','rock-pwa.js?pwa=notice-read-v1');
       for (const file of ['meeting-room-chat.js', 'meeting-room-guest.js', 'rock-community-feed-v2.js', 'rock-connect.js', 'rock-meeting-100.js']) {
         if (!html.includes(file)) {
-          const scriptUrl = new URL(file === 'rock-community-feed-v2.js' ? file + '?media=community-20261106-mux' : file === 'rock-connect.js' ? file + '?connect=messenger-v4' : file === 'rock-meeting-100.js' ? file + '?meeting=20261029a' : file, self.registration.scope).href;
+          const scriptUrl = new URL(file === 'rock-community-feed-v2.js' ? file + '?media=global-nav-20261201' : file === 'rock-connect.js' ? file + '?connect=messenger-v4' : file === 'rock-meeting-100.js' ? file + '?meeting=20261029a' : file, self.registration.scope).href;
           const script = '<script src="' + scriptUrl + '" defer><\/script>';
           html = insertBeforeBodyClose(html, script);
         }
