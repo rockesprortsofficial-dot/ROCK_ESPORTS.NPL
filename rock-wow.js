@@ -202,13 +202,15 @@ auth().catch(()=>{});load();setInterval(()=>{if(!document.hidden)load();},3000);
   const resultsLink = document.createElement('a');
   resultsLink.href = '#results';
   resultsLink.textContent = 'RESULTS';
-  const financeLink = document.createElement('a');
-  financeLink.href = '#finance-management';
-  financeLink.textContent = 'FINANCE MANAGEMENT SYSTEM';
-  financeLink.className = 'rock-finance-nav';
-  const brand = liveDrawLink.parentElement.querySelector('.brand-mini');
-  if (brand) brand.after(financeLink);
-  else liveDrawLink.parentElement.prepend(financeLink);
+  if (!document.querySelector('.nav a[href="#finance-management"]')) {
+    const financeLink = document.createElement('a');
+    financeLink.href = '#finance-management';
+    financeLink.textContent = 'FINANCE MANAGEMENT SYSTEM';
+    financeLink.className = 'rock-finance-nav';
+    const brand = liveDrawLink.parentElement.querySelector('.brand-mini');
+    if (brand) brand.after(financeLink);
+    else liveDrawLink.parentElement.prepend(financeLink);
+  }
   liveDrawLink.before(resultsLink);
   const results = document.createElement('section');
   results.id = 'results';
