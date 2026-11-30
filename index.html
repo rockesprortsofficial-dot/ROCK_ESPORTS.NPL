@@ -1880,9 +1880,9 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
      return ' Some files are still pending. Use FINISH FILE CLEANUP to retry.';
    return ' File cleanup complete.';
  }
- function confirmRegistrationDeletion(question){
+ window.rockConfirmPermanentDeletion=function(question){
    const modal=document.createElement('dialog');
-   modal.setAttribute('aria-label','Confirm permanent registration deletion');
+   modal.setAttribute('aria-label','Confirm permanent deletion');
    modal.style.cssText='max-width:min(32rem,calc(100vw - 2rem));background:#102438;color:#fff;border:1px solid #3983ab;border-radius:12px;padding:1.25rem';
    modal.innerHTML='<form method="dialog"><p></p><label>Type DELETE to confirm <input type="text" autocomplete="off" autofocus></label><p><button value="cancel">Cancel</button> <button value="delete" disabled>Delete permanently</button></p></form>';
    modal.querySelector('p').textContent=question;
@@ -1898,7 +1898,7 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
      },{once:true});
      modal.showModal();
    });
- }
+ };
  async function permanentlyDeleteRegistrations(){
    if(trashBusy||!showTrash)return;
    const ids=[...$('rockRegAdminRows').querySelectorAll('[data-reg-mark]:checked')].map(input=>input.dataset.regMark);
@@ -1916,7 +1916,7 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
      const size=bytes.toLocaleString()+' bytes ('+(bytes/1000000).toFixed(2)+' MB)';
      const question='Permanently delete '+preview.records+' registration(s), their private ImageKit photos and logos, and '+preview.files+
        ' associated Supabase file(s), '+size+'? These records cannot be restored.';
-     if(!(await confirmRegistrationDeletion(question))){message.textContent='Permanent deletion cancelled.';return}
+     if(!(await window.rockConfirmPermanentDeletion(question))){message.textContent='Permanent deletion cancelled.';return}
      const {data:job,error:commitError}=await sb.rpc('rock_registration_purge_commit',{registration_ids:ids,expected_fingerprint:preview.fingerprint});
      if(commitError)throw commitError;
      removed=job.records;
@@ -2019,6 +2019,11 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
  const visitorRows=document.getElementById("rockVisitorRows");
  const visitorToggle=document.getElementById("rockVisitorTrashToggle");
  const visitorAction=document.getElementById("rockVisitorTrashAction");
+ const visitorDelete=document.createElement("button");
+ visitorDelete.type="button";
+ visitorDelete.className=visitorAction.className;
+ visitorDelete.hidden=true;
+ visitorAction.after(visitorDelete);
  const visitorStatus=document.getElementById("rockVisitorAdminStatus");
  const visitorCount=document.getElementById("rockVisitorCount");
  function selectedVisitors(){
@@ -2028,6 +2033,9 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
    const count=selectedVisitors().length;
    visitorAction.disabled=visitorChangeInProgress||count===0;
    visitorAction.textContent=(showVisitorTrash?"RESTORE SELECTED":"MOVE SELECTED TO TRASH")+(count?" ("+count+")":"");
+   visitorDelete.hidden=!showVisitorTrash;
+   visitorDelete.disabled=visitorChangeInProgress||count===0;
+   visitorDelete.textContent="DELETE SELECTED PERMANENTLY"+(count?" ("+count+")":"");
  }
  function visitorMessage(message){
    visitorRows.innerHTML='<tr><td colspan="4">'+esc(message)+'</td></tr>';
@@ -2071,21 +2079,26 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
    visitorToggle.textContent=showVisitorTrash?"SHOW ACTIVE VISITORS":"SHOW TRASH";
    await window.rockLoadVisitorRecords();
  });
- visitorAction.addEventListener("click",async()=>{
+ visitorAction.addEventListener("click",()=>changeVisitors(false));
+ visitorDelete.addEventListener("click",()=>changeVisitors(true));
+ async function changeVisitors(permanent){
    if(visitorChangeInProgress)return;
    const ids=selectedVisitors();
-   if(!ids.length)return;
+   if(!ids.length||(permanent&&!showVisitorTrash))return;
    const restore=showVisitorTrash;
-   if(!confirm((restore?"Restore ":"Move to Trash: ")+ids.length+" visitor record(s)?"))return;
+   if(!permanent&&!confirm((restore?"Restore ":"Move to Trash: ")+ids.length+" visitor record(s)?"))return;
    visitorChangeInProgress=true;
    visitorToggle.disabled=true;
    updateVisitorAction();
    try{
      if(!(await isOwner()))throw Error("Owner login required.");
-     const {data,error}=await sb.rpc("rock_set_visitors_trashed",{visitor_ids:ids,move_to_trash:!restore});
+     if(permanent&&!(await window.rockConfirmPermanentDeletion("Permanently delete "+ids.length+" selected visitor record(s)? These records cannot be restored.")))return;
+     const {data,error}=permanent
+       ? await sb.rpc("rock_delete_trashed_visitors",{visitor_ids:ids})
+       : await sb.rpc("rock_set_visitors_trashed",{visitor_ids:ids,move_to_trash:!restore});
      if(error)throw error;
      await window.rockLoadVisitorRecords();
-     if(!visitorStatus.textContent)visitorStatus.textContent=data+(restore?" visitor record(s) restored.":" visitor record(s) moved to Trash.");
+     if(!visitorStatus.textContent)visitorStatus.textContent=data+(permanent?" visitor record(s) permanently deleted.":restore?" visitor record(s) restored.":" visitor record(s) moved to Trash.");
    }catch(error){
      visitorStatus.textContent=error.message||"Could not update selected visitor records.";
    }finally{
@@ -2093,7 +2106,7 @@ Promise.all(preload).then(()=>{ready=true;show(0);stage.setAttribute('aria-label
      visitorToggle.disabled=false;
      updateVisitorAction();
    }
- });
+ }
 })();
 </script>
 
