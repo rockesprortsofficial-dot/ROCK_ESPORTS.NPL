@@ -2,7 +2,6 @@
 'use strict';
 const clientId='429933819916-qkauvpunvkskgs1sq1v9mpagqd9sabhe.apps.googleusercontent.com';
 const scope='https://www.googleapis.com/auth/youtube.force-ssl';
-const ownerEmail='rockesprorts.official@gmail.com';
 let token=null, expires=0, channel=null, identityScript=null, running=null, busy=false;
 
 function loadIdentity(){
@@ -31,7 +30,7 @@ async function youtube(resource,params={},body,method='GET'){
 function connect(){
  return new Promise((resolve,reject)=>{
   const client=window.google.accounts.oauth2.initTokenClient({
-   client_id:clientId,scope,login_hint:ownerEmail,include_granted_scopes:false,
+   client_id:clientId,scope,include_granted_scopes:false,
    error_callback:()=>reject(Error('Google sign-in was closed or blocked.')),
    callback:async result=>{
     if(result.error||!result.access_token){reject(Error('YouTube permission was not granted.'));return;}
@@ -39,7 +38,7 @@ function connect(){
     expires=Date.now()+Number(result.expires_in)*1000-30000;
     try{
      const {items}=await youtube('channels',{part:'snippet',mine:'true',maxResults:'2'});
-     if(items?.length!==1)throw Error('Choose the ROCK ESPORTS YouTube channel when connecting.');
+     if(items?.length!==1)throw Error('Choose the Google or Brand account that owns your YouTube channel.');
      channel=items[0];
      resolve(channel);
     }catch(error){token=null;channel=null;reject(error);}
@@ -93,6 +92,7 @@ function mount(after, options){
  if(channel)status.textContent='Connected channel: '+channel.snippet.title;
  connectButton.onclick=()=>perform(async()=>{
   if(!options.isOwner())throw Error('Owner login required.');
+  if(running?.active())throw Error('Stop the current website-managed YouTube relay before switching channels.');
   if(!window.google?.accounts?.oauth2){
    await loadIdentity();
    status.textContent='Google sign-in loaded. Press Connect YouTube again.';
