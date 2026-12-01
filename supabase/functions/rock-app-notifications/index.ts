@@ -106,7 +106,7 @@ Deno.serve(async(req:Request)=>{
    catch(e){if([404,410].includes((e as {statusCode?:number}).statusCode||0))return json({error:'Subscription expired. Reset notifications on this device.'},410);return json({error:'Push provider did not accept the test. Try again.'},502);}
    return json({accepted:true,test_id:b.test_id,targets:1,delivery_confirmed:false});
   }
-  if(action==='private_inbox'){const m=await member();if(!m)return json({error:'Sign in with your approved Meeting Room details'},401);const notices=await checked(db.from('rock_app_notices').select('id,title,message,section,created_at').eq('audience','members').order('created_at',{ascending:false}).limit(50));return json({notices,member_name:m.real_name});}
+  if(action==='private_inbox'){const m=await member();if(!m)return json({error:'Sign in with your approved Meeting Room details'},401);const notices=await checked(db.from('rock_app_notices').select('id,title,message,section,created_at').eq('audience','members').is('deleted_at',null).order('created_at',{ascending:false}).limit(50));return json({notices,member_name:m.real_name});}
   if(['register','preferences','status'].includes(action)){
    const endpoint=String(b.endpoint||b.subscription?.endpoint||''),deviceToken=String(b.device_token||'');if(!pushEndpoint(endpoint)||!/^[0-9a-f]{64}$/.test(deviceToken))return json({error:'Invalid device registration'},400);
    const manageHash=await hash(deviceToken);const existing=await checked(db.from('rock_app_devices').select('*').eq('endpoint',endpoint).maybeSingle());
@@ -122,10 +122,28 @@ Deno.serve(async(req:Request)=>{
    if(saved.error){if(saved.error.code==='23505')return json({error:'Subscription changed. Reload the App and retry.'},409);throw saved.error;}
    return json({success:true,member_linked:b.member_opt_in===true?true:b.member_opt_in===false?false:!!existing?.member_opt_in});
   }
-  if(!['preview','publish','publish_event'].includes(action))return json({error:'Unknown notification action'},400);
+  if(!['preview','publish','publish_event','list_notices','delete_notices'].includes(action))return json({error:'Unknown notification action'},400);
   if(!jwt)return json({error:'Owner login required'},401);
   const authClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});const {data:auth,error:authError}=await authClient.auth.getUser(jwt);
-  if(authError||auth.user?.email?.toLowerCase()!==ownerEmail||!auth.user.email_confirmed_at)return json({error:'Only the verified ROCK ESPORTS Owner may publish notifications'},403);
+  if(authError||auth.user?.email?.toLowerCase()!==ownerEmail||!auth.user.email_confirmed_at)return json({error:'Only the verified ROCK ESPORTS Owner may manage notifications'},403);
+  if(action==='list_notices'||action==='delete_notices'){
+   const audience=b.audience;
+   if(audience!=='public'&&audience!=='members')return json({error:'Invalid notification audience'},400);
+   if(action==='delete_notices'){
+    const ids=b.ids;
+    const validId=audience==='members'?uuid:(id:unknown)=>typeof id==='string'&&/^[0-9]{1,19}$/.test(id)&&BigInt(id)<=9223372036854775807n;
+    if(!Array.isArray(ids)||ids.length<1||ids.length>30||!ids.every(validId))return json({error:'Select 1 to 30 valid notifications'},400);
+    const removed=await checked(db.rpc('rock_app_remove_notices',{p_audience:audience,p_ids:ids}));
+    return json({removed});
+   }
+   const page=Number.isSafeInteger(b.page)&&b.page>=0&&b.page<=10000?b.page:0;
+   let list=db.from(audience==='public'?'rock_notifications':'rock_app_notices')
+    .select(audience==='public'?'id:id::text,title,created_at':'id,title,created_at')
+    .is('deleted_at',null);
+   if(audience==='members')list=list.eq('audience','members');
+   const notices=await checked(list.order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*30,page*30+30));
+   return json({notices:notices.slice(0,30),has_more:notices.length>30});
+  }
   if(action==='preview'){const counts=await checked(db.rpc('rock_app_push_counts'));return json({counts,configured:!!(publicKey&&privateKey&&subject),sends_notifications:false});}
   // Automatic publications derive content and real/test status from saved data, never caller text.
   if(action==='publish_event'){
@@ -140,6 +158,7 @@ Deno.serve(async(req:Request)=>{
   if(!['public','members'].includes(audience)||!uuid(b.notification_id)||!title||title.length>120||!message||message.length>1200||!sections.has(section))return json({error:'Check the audience, title, message and target section'},400);
   if(!publicKey||!privateKey||!subject)return json({error:'Push is not configured; nothing was published'},503);
   const published=await checked(db.rpc('rock_app_publish',{p_id:b.notification_id,p_audience:audience,p_title:title,p_message:message,p_section:section,p_owner:ownerEmail}));const notice=Array.isArray(published)?published[0]:published;if(!notice?.id)throw Error('Publication was not returned');
+  if(notice.deleted_at)return json({error:'This notification was deleted'},409);
   if(action==='publish_event')await checked(db.from('rock_event_announcements').upsert({id:notice.id},{onConflict:'id',ignoreDuplicates:true}));
   const targets=await checked(db.rpc('rock_app_push_targets',{p_notice:notice.id,p_limit:100}));
   webpush.setVapidDetails(subject,publicKey,privateKey);
