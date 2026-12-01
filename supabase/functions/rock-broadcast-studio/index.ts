@@ -126,9 +126,14 @@ Deno.serve(async req=>{
       return reply({stopped:true});
     }
     if(action==='simulcast'){
-      if(!row.live)return reply({error:'Start website broadcast first'},409);
       const targets=Array.isArray(body.platforms)?body.platforms:[];
       if(!targets.length||targets.some(p=>!['youtube','tiktok'].includes(p)))return reply({error:'Choose YouTube and/or TikTok'},400);
+      const youtubeOnly=body.youtube_only===true&&targets.length===1&&targets[0]==='youtube'&&!!body.destinations?.youtube;
+      if(!row.live&&!youtubeOnly)return reply({error:'Start website broadcast first'},409);
+      if(youtubeOnly){
+        const participants=await rooms.listParticipants(outputName);
+        if(!participants.some(p=>p.identity==='output'&&p.tracks.some(t=>t.type===0)&&p.tracks.some(t=>t.type===1)))return reply({error:'Connect broadcast video and audio first'},409);
+      }
       let urls:string[];try{urls=[...new Set(targets)].map(p=>body.destinations?.[p]?streamDestination(p,body.destinations[p]):p==='youtube'?youtube:tiktok);}catch(_){return reply({error:'Enter a valid official YouTube/TikTok RTMP server and stream key in private stream setup.'},400);}
       if(urls.some(u=>!/^rtmps?:\/\//.test(u)))return reply({error:'Selected platform stream destination is not configured on the server'},503);
       // Atomic claim prevents duplicate paid egress starts from double clicks or two owner windows.
@@ -136,7 +141,9 @@ Deno.serve(async req=>{
       if(claim.error||!claim.data)return reply({error:'Simulcast already starting or running'},409);
       try {
         const out=await egress.startRoomCompositeEgress(outputName,new StreamOutput({protocol:StreamProtocol.RTMP,urls}),{layout:'speaker'});
-        const saved=await db.from('rock_broadcast_studios').update({egress_id:out.egressId,egress_state:'running'}).eq('id',id).eq('live',true).eq('egress_state','starting').select('id').maybeSingle();
+        let update=db.from('rock_broadcast_studios').update({egress_id:out.egressId,egress_state:'running'}).eq('id',id).eq('egress_state','starting');
+        if(!youtubeOnly)update=update.eq('live',true);
+        const saved=await update.select('id').maybeSingle();
         if(saved.error||!saved.data){await egress.stopEgress(out.egressId).catch(()=>{});throw saved.error||Error('Output stopped during simulcast startup');}
         return reply({started:true,platforms:targets});
       }catch(_){await db.from('rock_broadcast_studios').update({egress_state:'idle'}).eq('id',id).eq('egress_state','starting');return reply({error:'Platform streaming could not start. Check server egress availability and platform permissions.'},502);}

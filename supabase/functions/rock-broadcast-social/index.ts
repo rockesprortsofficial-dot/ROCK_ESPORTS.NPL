@@ -178,15 +178,20 @@ Deno.serve(async req=>{
  if(action==='live'){const p=await rooms.listParticipants(outRoom);if(!p.some(x=>x.identity==='output'&&x.tracks.some(t=>t.type===1)&&x.tracks.some(t=>t.type===0)))return reply({error:'Publish composed video/audio first'},409);await checked(db.from('rock_broadcast_social_sessions').update({live:true}).eq('id',id));return reply({live:true});}
  if(action==='pause'||action==='stop'||action==='stop-simulcast'){
   // Mark website output unavailable before stopping any transport.
-  if(action!=='stop-simulcast')await checked(db.from('rock_broadcast_social_sessions').update({live:false,...(action==='stop'?{join_open:false}:{})}).eq('id',id));
+  if(action!=='stop-simulcast')await checked(db.from('rock_broadcast_social_sessions').update({live:false,egress_state:'stopping',...(action==='stop'?{join_open:false}:{})}).eq('id',id));
   let failed=false;if(row.egress_id)try{await egress.stopEgress(row.egress_id);}catch(_){try{const entry=(await egress.listEgress(outRoom)).find(item=>item.egressId===row.egress_id);failed=!entry||![3,4,5,6].includes(entry.status);}catch(_){failed=true;}}
   if(action!=='stop-simulcast')for(const name of action==='stop'?[callRoom,outRoom]:[outRoom])try{if((await rooms.listRooms([name])).length)await rooms.deleteRoom(name);}catch(_){failed=true;}
   if(failed)return reply({error:'Could not confirm every stream stopped. Retry Stop.'},502);
   await checked(db.from('rock_broadcast_social_sessions').update({egress_id:null,egress_state:'idle',...(action==='stop'?{ended:true}:{})}).eq('id',id));return reply({ok:true});
  }
  if(action==='simulcast'){
-  if(!row.live)return reply({error:'Start website output first'},409);
   const selected=Array.isArray(b.platforms)?[...new Set<string>(b.platforms)]:[];if(!selected.length||selected.some(p=>!['youtube','tiktok'].includes(p)))return reply({error:'Select YouTube/TikTok'},400);
+  const youtubeOnly=b.youtube_only===true&&selected.length===1&&selected[0]==='youtube'&&!!b.destinations?.youtube;
+  if(!row.live&&!youtubeOnly)return reply({error:'Start website output first'},409);
+  if(youtubeOnly){
+   const participants=await rooms.listParticipants(outRoom);
+   if(!participants.some(p=>p.identity==='output'&&p.tracks.some(t=>t.type===0)&&p.tracks.some(t=>t.type===1)))return reply({error:'Connect broadcast video and audio first'},409);
+  }
   let savedYoutube='';
   if(mode==='gameplay'&&selected.includes('youtube')&&!b.destinations?.youtube){
    const saved=await checked(db.from('rock_gameplay_youtube_settings').select('encrypted').eq('owner_id',ownerId).maybeSingle());
@@ -199,7 +204,13 @@ Deno.serve(async req=>{
   catch(_){return reply({error:'Invalid private platform RTMP settings'},400);}
   if(urls.some(u=>!/^rtmps?:\/\//.test(u)))return reply({error:'Enter platform RTMP server/key; a channel link is not a streaming destination'},503);
   const claim=await checked(db.from('rock_broadcast_social_sessions').update({egress_state:'starting'}).eq('id',id).eq('egress_state','idle').select('id').maybeSingle());if(!claim)return reply({error:'Platform output is already starting/running'},409);
-  try{const result=await egress.startRoomCompositeEgress(outRoom,new StreamOutput({protocol:StreamProtocol.RTMP,urls}),{layout:'speaker'});const saved=await checked(db.from('rock_broadcast_social_sessions').update({egress_id:result.egressId,egress_state:'running'}).eq('id',id).eq('live',true).eq('ended',false).eq('egress_state','starting').select('id').maybeSingle());if(!saved){await egress.stopEgress(result.egressId);throw Error();}return reply({started:true,platforms:selected});}
+  try{const result=await egress.startRoomCompositeEgress(outRoom,new StreamOutput({protocol:StreamProtocol.RTMP,urls}),{layout:'speaker'});
+   let update=db.from('rock_broadcast_social_sessions').update({egress_id:result.egressId,egress_state:'running'}).eq('id',id).eq('ended',false).eq('egress_state','starting');
+   if(!youtubeOnly)update=update.eq('live',true);
+   const saved=await update.select('id').maybeSingle();
+   if(saved.error||!saved.data){await egress.stopEgress(result.egressId).catch(()=>{});throw Error();}
+   return reply({started:true,platforms:selected});
+  }
   catch(_){await db.from('rock_broadcast_social_sessions').update({egress_state:'idle'}).eq('id',id).eq('egress_state','starting');return reply({error:'Platform streaming failed; check permissions and egress availability'},502);}
  }
  return reply({error:'Unknown action'},400);

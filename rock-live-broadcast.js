@@ -141,12 +141,32 @@ function wireStudioControls(){
  });
  $('lb-connect-studio').onclick=run(async()=>{say('Connecting owner studio…');const id=await currentId();const result=await needStudio().connect('owner',id);await requireOwner();say('Owner connected. Platform setup: YouTube '+(result.platforms?.youtube?'ready':'missing')+', TikTok '+(result.platforms?.tiktok?'ready':'missing'));});
  $('lb-sync-studio').onclick=run(async()=>{if(studio?.role!=='owner'||!studio.room||studio.room.state==='disconnected')throw Error('First click 2 · Connect owner studio. Send shares media; use COPY PRIVATE CO-HOST INVITATION for the join link.');if(!audio?.mic)throw Error('Enable microphone first');await needStudio().sync({screen:stream,camera,mic:audio.mic});describeInput();say('Studio media sent. Co-host receives game + your microphone; you receive co-host voice. Use headphones.');});
- $('lb-go-live').onclick=run(async()=>{if(!loaded||previewMode)throw Error('Publish a real scoreboard first; demo cannot go live');if(!stream?.getVideoTracks().length)throw Error('Share gameplay screen first');if(document.hidden)throw Error('Keep the broadcast tab visible');await needStudio().sync({screen:stream,camera,mic:audio?.mic});const compositor=new RockBroadcastCompositor(()=>state,()=>({game:$('lb-game-video'),hosts:[$('lb-host-video'),$('lb-cohost-video')],mirrorHosts:cameraMirrors}));await studio.startOutput(compositor,Number($('lb-output-fps').value));say('Website video and mixed audio published. Verify sound on a second device before starting platforms.');});
+ $('lb-go-live').onclick=run(async()=>{if(!loaded||previewMode)throw Error('Publish a real scoreboard first; demo cannot go live');if(!stream?.getVideoTracks().length)throw Error('Share gameplay screen first');if(document.hidden)throw Error('Keep the broadcast tab visible');if(studio?.output&&!studio.website){await studio.showOnWebsite();say('Website output is now live.');return;}await needStudio().sync({screen:stream,camera,mic:audio?.mic});const compositor=new RockBroadcastCompositor(()=>state,()=>({game:$('lb-game-video'),hosts:[$('lb-host-video'),$('lb-cohost-video')],mirrorHosts:cameraMirrors}));await studio.startOutput(compositor,Number($('lb-output-fps').value));say('Website video and mixed audio published. Verify sound on a second device before starting platforms.');});
  $('lb-pause-live').onclick=run(async()=>{await needStudio().stopOutput(true);say('Website output paused. Studio host conversation remains connected.');});
  $('lb-stop-live').onclick=run(async()=>{const id=await currentId();try{await studioApi('stop',{id});}finally{await needStudio().disconnect();stopMedia();}say('Studio ended and output stopped.');});
  $('lb-revoke-cohost').onclick=run(async()=>{const id=await currentId();if(studio.output)await studio.stopOutput(true);try{await studioApi('revoke-cohost',{id});}finally{await studio.disconnect();}await studio.connect('owner',id);if(audio?.mic)await studio.sync({screen:stream,camera,mic:audio.mic});say('Co-host invitation revoked and private studio rotated. Owner reconnected; restart website output when ready.');});
  $('lb-simulcast').onclick=run(async()=>{const platforms=['youtube','tiktok'].filter(p=>$('lb-platform-'+p).checked);if(!platforms.length)throw Error('Select YouTube and/or TikTok');const destinations={};for(const p of platforms){const server=$('lb-'+p+'-server').value.trim(),key=$('lb-'+p+'-key').value.trim();if(server||key){if(!server||!key)throw Error('Enter both '+p+' RTMP server and stream key, or leave both blank for server configuration.');destinations[p]={server,key};}}say('Requesting selected platform LIVE output…');await studioApi('simulcast',{id:await currentId(),platforms,destinations});for(const p of platforms){$('lb-'+p+'-key').value='';$('lb-'+p+'-server').value='';}say('Selected platform streaming requested. Confirm output and sound in each platform dashboard.');});
- $('lb-stop-simulcast').onclick=run(async()=>{await studioApi('stop-simulcast',{id:await currentId()});say('Platform streams stopped. Website broadcast remains available.');});
+ $('lb-stop-simulcast').onclick=run(async()=>{await studioApi('stop-simulcast',{id:await currentId()});window.RockYouTubeBroadcast?.release('tournament');say('Platform streams stopped. Website broadcast remains available.');});
+ window.RockYouTubeBroadcast?.mount($('lb-platform-settings'),{
+  isOwner:()=>owner,
+  context:()=>'tournament',
+  active:()=>!!studio?.output,
+  fps:()=>Number($('lb-output-fps').value),
+  async checkOutput(){
+   await requireOwner();
+   if(!loaded||previewMode)throw Error('Publish a real scoreboard first.');
+   if(!stream?.getVideoTracks().length||document.hidden)throw Error('Share gameplay and keep the broadcast tab visible.');
+   if(studio?.role!=='owner'||!studio.room)throw Error('Connect owner studio first.');
+  },
+  async startOutput(){
+   await needStudio().sync({screen:stream,camera,mic:audio?.mic});
+   const compositor=new RockBroadcastCompositor(()=>state,()=>({game:$('lb-game-video'),hosts:[$('lb-host-video'),$('lb-cohost-video')],mirrorHosts:cameraMirrors}));
+   await studio.startOutput(compositor,Number($('lb-output-fps').value),{website:false});
+  },
+  relay:async destination=>studioApi('simulcast',{id:await currentId(),platforms:['youtube'],destinations:{youtube:destination},youtube_only:true}),
+  stopYouTube:()=>studio.website?studioApi('stop-simulcast',{id:studio.id}):studio.stopOutput(true),
+  stopOutput:()=>studio.stopOutput(true)
+ });
 }
 const tournamentReactions=document.createElement('section');
 tournamentReactions.id='lb-tournament-reactions';
