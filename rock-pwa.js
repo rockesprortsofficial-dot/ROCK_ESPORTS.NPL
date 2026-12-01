@@ -108,6 +108,87 @@ const oldPublish=$('rockPublishNoticeBtn');if(oldPublish){const label=document.c
 async function ownerSession(){const s=await getAdminSession();if(!s)throw Error(L('Owner login चाहिन्छ।','Sign in with the existing Owner account.'));return s;}
 preview.onclick=async()=>{const status=$('rockNotificationAdminStatus');preview.disabled=true;try{const s=await ownerSession(),data=await request('preview',{},s.access_token);status.textContent=L('कुनै सूचना पठाइएको छैन।','No notification sent.')+' Public: '+data.counts.public+' • Private member devices: '+data.counts.members+(data.configured?'':' • Push configuration incomplete');}catch(e){status.textContent=e.message;}finally{preview.disabled=false;}};
 select.onchange=()=>{publication=null;};
+const manager=document.createElement('fieldset');
+manager.className='rock-app-card';
+manager.innerHTML='<legend>Manage published notifications</legend><label>Audience <select><option value="public">Public</option><option value="members">Private</option></select></label><div data-notice-list></div><button type="button" data-prev>Previous</button> <button type="button" data-next>Next</button> <button type="button" data-refresh>Refresh</button> <button type="button" data-delete>Delete selected</button><p role="status"></p>';
+$('rockNotificationsAdmin').append(manager);
+const manageAudience=manager.querySelector('select');
+const noticeList=manager.querySelector('[data-notice-list]');
+const previous=manager.querySelector('[data-prev]');
+const next=manager.querySelector('[data-next]');
+const refresh=manager.querySelector('[data-refresh]');
+const remove=manager.querySelector('[data-delete]');
+const manageStatus=manager.querySelector('[role="status"]');
+let noticePage=0,hasMoreNotices=false,manageBusy=false;
+function selectedNotices(){return Array.from(noticeList.querySelectorAll('input:checked'),box=>box.value);}
+function syncManageControls(){
+ manageAudience.disabled=refresh.disabled=manageBusy;
+ previous.disabled=manageBusy||noticePage===0;
+ next.disabled=manageBusy||!hasMoreNotices;
+ remove.disabled=manageBusy||!selectedNotices().length;
+}
+async function loadOwnerNotices(page=0){
+ const session=await ownerSession();
+ const data=await request('list_notices',{audience:manageAudience.value,page},session.access_token);
+ if(!data.notices.length&&page>0)return loadOwnerNotices(page-1);
+ noticePage=page;
+ hasMoreNotices=data.has_more;
+ noticeList.replaceChildren();
+ for(const notice of data.notices){
+  const row=document.createElement('label');
+  row.style.display='block';
+  const checkbox=document.createElement('input');
+  checkbox.type='checkbox';
+  checkbox.value=notice.id;
+  row.append(checkbox,' '+notice.title+' · '+new Date(notice.created_at).toLocaleString());
+  noticeList.append(row);
+ }
+ if(!data.notices.length)noticeList.textContent=L('सूचना छैन।','No notifications.');
+}
+async function manageNotices(task){
+ if(manageBusy)return;
+ manageBusy=true;
+ manageStatus.textContent='';
+ syncManageControls();
+ try{await task();}catch(error){manageStatus.textContent=error.message;}
+ finally{manageBusy=false;syncManageControls();}
+}
+function refreshOwnerNotices(page=0){
+ return manageNotices(async()=>{
+  noticeList.replaceChildren();
+  noticePage=0;
+  hasMoreNotices=false;
+  await loadOwnerNotices(page);
+ });
+}
+window.rockLoadNotificationsAdmin=()=>refreshOwnerNotices();
+function refreshVisiblePublicNotices(){
+ if(!document.hidden&&location.hash==='#notifications'&&typeof rockLoadNotifications==='function')void rockLoadNotifications();
+}
+window.addEventListener('hashchange',refreshVisiblePublicNotices);
+document.addEventListener('visibilitychange',refreshVisiblePublicNotices);
+manageAudience.onchange=()=>refreshOwnerNotices();
+refresh.onclick=()=>refreshOwnerNotices(noticePage);
+previous.onclick=()=>refreshOwnerNotices(noticePage-1);
+next.onclick=()=>refreshOwnerNotices(noticePage+1);
+noticeList.onchange=syncManageControls;
+remove.onclick=()=>{
+ const ids=selectedNotices(),audience=manageAudience.value;
+ if(!ids.length||manageBusy)return;
+ const group=audience==='public'?'Public':'Private';
+ if(!confirm(group+' · '+ids.length+' — '+L('छानिएका सूचना वेबसाइटबाट हटाउने? फोनमा पुगिसकेका अलर्ट त्यहीँ रहन सक्छन्।','Delete the selected notices from the website? Alerts already delivered may remain on devices.')))return;
+ void manageNotices(async()=>{
+  const session=await ownerSession();
+  const result=await request('delete_notices',{audience,ids},session.access_token);
+  noticeList.replaceChildren();
+  hasMoreNotices=false;
+  if(audience==='public'&&typeof rockLoadNotifications==='function')void rockLoadNotifications();
+  if(audience==='members'&&!$('rockAppPrivateSection').hidden)void loadPrivate();
+  await loadOwnerNotices(noticePage);
+  manageStatus.textContent=L('हटाइएका सूचना','Notifications deleted')+' — '+result.removed;
+ });
+};
+syncManageControls();
 button.onclick=async()=>{if(ownerBusy)return;const status=$('rockNotificationAdminStatus'),title=$('rockNoticeTitle').value.trim(),message=$('rockNoticeMessage').value.trim(),audience=select.value,section=audience==='members'?'rock-meeting-room':$('rockNoticeTarget').value;if(!title||!message){status.textContent=L('शीर्षक र सन्देश लेख्नुहोस्।','Enter a title and message.');return;}const key=JSON.stringify({title,message,audience,section});if(!publication||publication.key!==key)publication={key,id:crypto.randomUUID()};if(!confirm(audience==='members'?L('यो गोप्य पोस्ट login गरेका device मा मात्र पठाउने?','Send this private post only to verified member devices?'):L('यो सार्वजनिक पोस्ट अनुमति दिएका सबै device मा पठाउने?','Publish this public post for all subscribed devices?')))return;ownerBusy=true;button.disabled=true;preview.disabled=true;try{const session=await ownerSession();let result,batches=0;do{status.textContent=L('प्रकाशन र सूचना पठाउँदै…','Publishing and sending…');result=await request('publish',{notification_id:publication.id,title,message,audience,section},session.access_token);batches++;}while(result.has_more&&batches<100);status.textContent=(audience==='members'?L('गोप्य पोस्ट सुरक्षित प्रकाशित भयो।','Private post published; public feed unchanged.'):L('सार्वजनिक पोस्ट प्रकाशित भयो।','Public post published.'))+' Sent: '+result.sent+' • Failed: '+result.failed+' • Pending: '+result.pending+(result.has_more?' • '+L('बाँकी device का लागि यही पोस्ट पुनः पठाउनुहोस्।','Press publish again to finish remaining devices.'):'');if(!result.has_more){$('rockNoticeTitle').value='';$('rockNoticeMessage').value='';publication=null;}if(audience==='public'&&typeof rockLoadNotifications==='function')await rockLoadNotifications();}catch(e){status.textContent=e.message+' '+L('यही पोस्ट पुनः प्रयास गर्दा दोहोरिँदैन।','Retry the same post to resume without duplicates.');}finally{ownerBusy=false;button.disabled=false;preview.disabled=false;}};
 }
 const pwaReady=(async()=>{try{config=await request('config');}catch(e){say(e.message);}try{if('serviceWorker' in navigator){registration=await navigator.serviceWorker.register(new URL('service-worker.js',base).href,{scope:base.pathname,updateViaCache:'none'});await navigator.serviceWorker.ready;subscription=await registration.pushManager?.getSubscription();if(subscription&&store.get('rockAppUnlinkPending','false')==='true'){try{await request('preferences',{endpoint:subscription.endpoint,device_token:deviceToken,member_opt_in:false});store.set('rockAppUnlinkPending','false');}catch(_){}}await deviceStatus();if(memberSession&&subscription&&window.Notification&&Notification.permission==='granted')await registerDevice();}}catch(e){say(e.message);}syncControls();if(!window.PushManager||!window.Notification)say(L('सूचनाका लागि समर्थित browser वा iPhone Home Screen App प्रयोग गर्नुहोस्।','For notifications use a supported browser or iPhone Home Screen App.'));else if(!config?.configured)say(L('Push setup अझै उपलब्ध छैन।','Push configuration is unavailable.'));if(new URL(location.href).searchParams.get('install')==='1'){open();$('rockAppInstructions').hidden=false;}if(pendingNotice){location.hash='#rock-meeting-room';open();loadPrivate();}})();
