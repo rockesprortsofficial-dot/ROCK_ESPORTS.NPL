@@ -152,6 +152,17 @@ Deno.serve(async req=>{
   }catch(_){return reply({error:'Call membership expired or revoked; sign in again'},403);}
  }
  const ownerId=await owner();if(ownerId!==row.owner_id)return reply({error:'Owner access required'},403);
+ if(action==='watchparty-comment-host'){
+  if(mode!=='watchparty')return reply({error:'Watch Party only'},404);
+  const identity=String(b.identity||'');
+  if(identity){
+   if(!/^member-[0-9a-f-]{36}$/i.test(identity))return reply({error:'Choose a joined Watch Party member'},400);
+   const participants=await rooms.listParticipants(callRoom);
+   if(!participants.some(p=>p.identity===identity))return reply({error:'That member is no longer connected'},409);
+  }
+  await rooms.updateRoomMetadata(callRoom,JSON.stringify({watchPartyCommentHost:identity}));
+  return reply({ok:true});
+ }
  if(action==='cohost-background'){
   if(mode!=='gameplay')return reply({error:'Gameplay only'},404);
   const background=b.background;
