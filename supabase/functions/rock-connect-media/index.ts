@@ -53,7 +53,9 @@ Deno.serve(async (request) => {
       if (!response.ok) return json({ error: "Attachment unavailable" }, 502);
       const { url } = await response.json();
       const signed = new URL(url);
-      if (signed.origin !== "https://api.dbbyte.com" || !signed.pathname.startsWith("/signed/")) {
+      const providerLink = (signed.origin === "https://api.dbbyte.com" && signed.pathname.startsWith("/signed/")) ||
+        (signed.origin === "https://dbbyte.com" && signed.pathname.startsWith("/api/v1/"));
+      if (!providerLink || signed.username || signed.password) {
         return json({ error: "Attachment unavailable" }, 502);
       }
       return json({ signedUrl: url });
