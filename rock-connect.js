@@ -576,7 +576,7 @@
       if (message.reply_to && byId.has(message.reply_to)) { const quote=document.createElement("div"); quote.className="rc-status"; quote.textContent="↪ "+(byId.get(message.reply_to).body||"मिडिया सन्देश"); bubble.append(quote); }
       if (message.body) { const sticker=STICKERS.find(item=>message.body==="[ROCK_STICKER:v1:"+item.id+"]"); if(sticker)bubble.append(stickerNode(sticker)); else { const body=document.createElement("div"); body.className="body"; body.textContent=message.body; bubble.append(body); } }
       if (message.media_path) {
-        const {data:signed}=await client.storage.from("rock-connect-media").createSignedUrl(message.media_path,3600);
+        const signed=message.media_path.startsWith("dbbyte:")?{signedUrl:await dbbyteAttachmentLink(message)}:(await client.storage.from("rock-connect-media").createSignedUrl(message.media_path,3600)).data;
         if (signed?.signedUrl) {
           const media=message.media_type==="video"?document.createElement("video"):message.media_type==="audio"?document.createElement("audio"):document.createElement("img");
           if(activeRoom?.id!==room.id || version!==messageLoadVersion || !session?.user)return;
@@ -641,6 +641,8 @@
     sending=true; $("rcSend").disabled=true; say("rcChatStatus",file?t("मिडिया राखिँदै छ…"):t("सन्देश पठाइँदै छ…"));
     let path=null;
     try {
+      const dbbyteSent=file&&await tryDbbyteAttachment(file,targetRoom,body,targetReply);
+      if(!dbbyteSent){
       let mediaType=null;
       if(file) {
         const ext=(file.name.split(".").pop()||"dat").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8);
@@ -650,6 +652,7 @@
       }
       const {error}=await client.from("rock_connect_messages").insert({room_id:targetRoom,sender_id:sender,body,media_path:path,media_type:mediaType,reply_to:targetReply});
       if(error){if(path)await client.storage.from("rock-connect-media").remove([path]);throw error;}
+      }
       if(overrideBody===undefined && activeRoom?.id===targetRoom){$("rcMessage").value="";clearAttachment();} replyTo=null; say("rcReplyStatus",""); say("rcChatStatus",t("सन्देश सुरक्षित भयो।")); await loadMessages();
     } catch(error){say("rcChatStatus",error?.message||t("सन्देश पठाउन सकेन।"));}
     finally{sending=false;$("rcSend").disabled=false;}
@@ -677,10 +680,34 @@
     }catch(error){if(stream)stream.getTracks().forEach(track=>track.stop());recorder=null;recorderStream=null;say("rcChatStatus",t("माइक अनुमति चाहिन्छ: ")+(error?.message||""));}
     finally{recordingPending=false;}
   };
+  const dbbyteLinks = new Map();
+  async function dbbyteAttachmentLink(message) {
+    const key=session?.user?.id+":"+message.id;
+    const cached=dbbyteLinks.get(key);
+    if(cached?.until>Date.now())return cached.url;
+    const {data,error}=await client.functions.invoke("rock-connect-media",{body:{message_id:message.id}});
+    if(error||!data?.signedUrl)return null;
+    if(dbbyteLinks.size>=200)dbbyteLinks.delete(dbbyteLinks.keys().next().value);
+    dbbyteLinks.set(key,{url:data.signedUrl,until:Date.now()+480000});
+    return data.signedUrl;
+  }
+  async function tryDbbyteAttachment(file,room,body,reply) {
+    const payload=new FormData();
+    payload.set("file",file);
+    payload.set("room_id",room);
+    payload.set("body",body);
+    if(reply)payload.set("reply_to",reply);
+    const {data,error}=await client.functions.invoke("rock-connect-media",{body:payload});
+    if(data?.disabled===true)return false;
+    if(error||data?.sent!==true)throw Error(t("मिडिया पठाउन सकिएन।"));
+    return true;
+  }
+
   async function sendVoice(file, roomId=activeRoom?.id, senderId=session?.user?.id){
     if(!roomId||!senderId||session?.user?.id!==senderId||sending)return; if(file.size>25*1024*1024){say("rcChatStatus",t("आवाज बढीमा २५ MB हुनुपर्छ।"));return;} sending=true; $("rcSend").disabled=true; say("rcChatStatus",t("आवाज पठाइँदै छ…"));
     const path=roomId+"/"+crypto.randomUUID()+".webm";
     try{
+      if(await tryDbbyteAttachment(file,roomId,"",null)){say("rcChatStatus",t("आवाज सन्देश पठाइयो।"));await loadMessages();return;}
       const {error:uploadError}=await client.storage.from("rock-connect-media").upload(path,file,{contentType:file.type.split(";")[0],upsert:false});if(uploadError)throw uploadError;
       const {error}=await client.from("rock_connect_messages").insert({room_id:roomId,sender_id:senderId,body:"",media_path:path,media_type:"audio"});
       if(error){await client.storage.from("rock-connect-media").remove([path]);throw error;} say("rcChatStatus",t("आवाज सन्देश पठाइयो।"));await loadMessages();
