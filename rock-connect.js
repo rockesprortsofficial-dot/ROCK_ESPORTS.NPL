@@ -395,6 +395,17 @@
       if (session?.user?.id === account?.user?.id) say("rcPushStatus", error.message);
     }
   }
+  window.addEventListener("rock-connect-push-ready", () => {
+    if (session?.user) syncConnectPush(session);
+  });
+  let lastPushResume = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !session?.user || window.Notification?.permission !== "granted") return;
+    const now = Date.now();
+    if (now - lastPushResume < 30000) return;
+    lastPushResume = now;
+    syncConnectPush(session);
+  });
   $("rcEnableNotifications").onclick = async () => {
     const button = $("rcEnableNotifications");
     button.disabled = true;
