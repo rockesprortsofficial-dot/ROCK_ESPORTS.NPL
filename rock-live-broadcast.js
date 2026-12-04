@@ -19,7 +19,7 @@ const cameraMirrors=[true,true];
 let viewerBusy=false,viewerId=null;
 const viewer=window.RockBroadcastStudio?new RockBroadcastStudio({api:studioApi,audio:null,adaptiveStream:false,onTrack:(track,pub,participant,added)=>{if(track.kind==='video'){if(added)remoteViews.output=new MediaStream([track.mediaStreamTrack]);else delete remoteViews.output;attachMedia();}},onState:()=>{}}):null;
 function renderAccess(){root.querySelectorAll('[data-owner-only]').forEach(el=>el.hidden=!owner);const entry=$('lb-cohost-entry');entry.hidden=false;if(cohostInvite&&!owner){entry.open=true;$('lb-channel-links').parentNode.insertBefore(entry,$('lb-channel-links'));}renderCohostControls();}
-function renderCohostControls(){const joined=studio?.role==='cohost'&&!!studio.room&&studio.room.state!=='disconnected';for(const id of ['lb-cohost-mic-enable','lb-cohost-camera-enable','lb-leave-studio','lb-resume-audio','lb-toggle-studio-mic','lb-toggle-studio-camera'])$(id).disabled=!joined;$('lb-join-cohost').disabled=joined;$('lb-join-id').readOnly=joined||!cohostInvite;$('lb-join-password').disabled=joined;}
+function renderCohostControls(){if(!owner&&!(studio?.role==='cohost'&&studio.room?.state==='connected'))tournamentNotice(null);const joined=studio?.role==='cohost'&&!!studio.room&&studio.room.state!=='disconnected';for(const id of ['lb-cohost-mic-enable','lb-cohost-camera-enable','lb-leave-studio','lb-resume-audio','lb-toggle-studio-mic','lb-toggle-studio-camera'])$(id).disabled=!joined;$('lb-join-cohost').disabled=joined;$('lb-join-id').readOnly=joined||!cohostInvite;$('lb-join-password').disabled=joined;}
 async function syncPublicVideo(){
  if(viewerBusy||!viewer)return;viewerBusy=true;
  try{if((window.rockBroadcastSelectedMode&&window.rockBroadcastSelectedMode!=='tournament')||owner||cohostInvite||studio?.role==='cohost'||document.hidden||location.hash!=='#live-broadcast'){if(viewer.role){await viewer.disconnect();$('lb-watch-stage').hidden=true;$('lb-board').hidden=false;}viewerId=null;return;}
@@ -192,18 +192,45 @@ function tournamentVisitor(){
  return reactionVisitor;
 }
 const tournamentVisible=()=>!document.hidden&&location.hash==='#live-broadcast'&&(!window.rockBroadcastSelectedMode||window.rockBroadcastSelectedMode==='tournament');
+
+// Local host preview only. This DOM element is never used by the video compositor.
+function makeCommentNotice(stage, allowed){
+ let key=null,seen=new Set(),node,timer;
+ function clear(){clearTimeout(timer);node?.remove();node=null;}
+ return (session,comments=[])=>{
+  if(!session||!allowed()){clear();key=null;seen.clear();return;}
+  const ids=new Set(comments.map(c=>String(c.id)));
+  if(key!==session){clear();key=session;seen=ids;return;}
+  const fresh=comments.filter(c=>!seen.has(String(c.id)));
+  for(const id of ids)seen.add(id);
+  if(!fresh.length)return;
+  const target=stage();if(!target)return;
+  const comment=fresh.reduce((latest,c)=>Date.parse(c.created_at||0)>Date.parse(latest.created_at||0)?c:latest);
+  clear();
+  if(getComputedStyle(target).position==='static')target.style.position='relative';
+  node=document.createElement('aside');node.setAttribute('role','status');
+  Object.assign(node.style,{position:'absolute',top:'12px',right:'12px',zIndex:'20',width:'min(300px, 76%)',padding:'10px 14px',background:'rgba(8, 18, 32, .94)',color:'#fff',border:'1px solid #38bdf8',borderRadius:'10px',pointerEvents:'none',overflowWrap:'anywhere',boxSizing:'border-box'});
+  const label=document.createElement('strong');label.textContent='NEW COMMENT · HOST VIEW ONLY';label.style.color='#7dd3fc';
+  const msg=document.createElement('div');msg.textContent=String(comment.name||'Viewer')+': '+String(comment.message||'').slice(0,300);
+  node.append(label,msg);target.append(node);timer=setTimeout(clear,6500);
+ };
+}
+const tournamentNotice=makeCommentNotice(()=>$('lb-game-offline')?.parentElement||$('lb-board'),()=>tournamentVisible()&&(owner||studio?.role==='cohost'&&studio.room?.state==='connected'));
+window.addEventListener('rock-broadcast-mode-changed',()=>tournamentNotice(null));
+window.addEventListener('hashchange',()=>tournamentNotice(null));
 async function refreshTournamentReactions(){
  if(reactionBusy||!tournamentVisible())return;
  reactionBusy=true;
  try{
   const status=await studioApi('status');
-  if(!status.live||!tournamentVisible()){reactionSession=null;tournamentReactions.hidden=true;return;}
+  if(!status.live||!tournamentVisible()){reactionSession=null;tournamentReactions.hidden=true;tournamentNotice(null);return;}
   if(reactionSession!==status.id){$('lb-reaction-status').textContent='';$('lb-reaction-text').value='';}
   reactionSession=status.id;
   const result=await studioApi('engagement',{id:reactionSession,visitor:tournamentVisitor(),operation:'read',moderator:owner});
   if(reactionSession!==status.id||!tournamentVisible())return;
   $('lb-reaction-counts').textContent=result.likes+' likes · '+result.comment_count+' comments';
   $('lb-reaction-like').setAttribute('aria-pressed',String(result.liked));
+  tournamentNotice(reactionSession,result.comments);
   $('lb-reaction-comments').replaceChildren(...result.comments.map(comment=>{
    const li=document.createElement('li');
    li.textContent=comment.name+': '+comment.message+(comment.state==='pending'?' (pending)':'');
