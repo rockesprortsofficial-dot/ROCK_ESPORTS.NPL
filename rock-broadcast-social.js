@@ -205,7 +205,68 @@ function visitorId(){
  }catch(_){guestId||=crypto.randomUUID();}
  return guestId;
 }
+
+// Local host preview only. This DOM element is never used by the video compositor.
+function makeCommentNotice(stage, allowed){
+ let key=null,seen=new Set(),node,timer;
+ function clear(){clearTimeout(timer);node?.remove();node=null;}
+ return (session,comments=[])=>{
+  if(!session||!allowed()){clear();key=null;seen.clear();return;}
+  const ids=new Set(comments.map(c=>String(c.id)));
+  if(key!==session){clear();key=session;seen=ids;return;}
+  const fresh=comments.filter(c=>!seen.has(String(c.id)));
+  for(const id of ids)seen.add(id);
+  if(!fresh.length)return;
+  const target=stage();if(!target)return;
+  const comment=fresh.reduce((latest,c)=>Date.parse(c.created_at||0)>Date.parse(latest.created_at||0)?c:latest);
+  clear();
+  if(getComputedStyle(target).position==='static')target.style.position='relative';
+  node=document.createElement('aside');node.setAttribute('role','status');
+  Object.assign(node.style,{position:'absolute',top:'12px',right:'12px',zIndex:'20',width:'min(300px, 76%)',padding:'10px 14px',background:'rgba(8, 18, 32, .94)',color:'#fff',border:'1px solid #38bdf8',borderRadius:'10px',pointerEvents:'none',overflowWrap:'anywhere',boxSizing:'border-box'});
+  const label=document.createElement('strong');label.textContent='NEW COMMENT · HOST VIEW ONLY';label.style.color='#7dd3fc';
+  const msg=document.createElement('div');msg.textContent=String(comment.name||'Viewer')+': '+String(comment.message||'').slice(0,300);
+  node.append(label,msg);target.append(node);timer=setTimeout(clear,6500);
+ };
+}
+let watchPartyCommentHost='';
+const socialNotice=makeCommentNotice(()=>$('rbs-screen'),()=>mode!=='tournament'&&(owner||studio.room?.state==='connected'&&(role==='cohost'||mode==='watchparty'&&role==='member'&&watchPartyCommentHost===joinResponse?.identity)));
+const watchHostLabel=document.createElement('label');
+watchHostLabel.textContent='Watch Party comment co-host ';
+const watchHostSelect=document.createElement('select');
+watchHostSelect.setAttribute('aria-label','Watch Party comment co-host');
+watchHostLabel.append(watchHostSelect);
+$('rbs-owner').append(watchHostLabel);
+function renderWatchHost(){
+ watchHostLabel.hidden=mode!=='watchparty'||!owner||role!=='owner';
+ const options=[new Option('Owner only','')];
+ for(const p of studio.room?.remoteParticipants?.values()||[])if(/^member-[0-9a-f-]{36}$/i.test(p.identity))options.push(new Option(p.name||'Member',p.identity));
+ watchHostSelect.replaceChildren(...options);
+ watchHostSelect.value=watchPartyCommentHost;
+}
+watchHostSelect.onchange=async()=>{
+ const id=sessionId, room=studio.room, identity=watchHostSelect.value;
+ watchHostSelect.disabled=true;
+ try{await api('watchparty-comment-host',{id,identity});}
+ catch(e){say(e.message,true);}
+ finally{watchHostSelect.disabled=false;if(studio.room===room)renderWatchHost();}
+};
+function connectWatchCommentHost(room){
+ if(mode!=='watchparty')return;
+ const update=value=>{
+  if(studio.room!==room||mode!=='watchparty')return;
+  let identity='';
+  try{identity=JSON.parse(value||'{}').watchPartyCommentHost||'';}catch(_){}
+  watchPartyCommentHost=identity;
+  if(!owner&&identity!==joinResponse?.identity)socialNotice(null);
+  renderWatchHost();
+ };
+ room.on(window.LivekitClient.RoomEvent.RoomMetadataChanged,update);
+ room.on(window.LivekitClient.RoomEvent.ParticipantConnected,renderWatchHost);
+ room.on(window.LivekitClient.RoomEvent.ParticipantDisconnected,renderWatchHost);
+ update(room.metadata);
+}
 function closeFeed(){
+ socialNotice(null);
  feedId=null;feedRevision++;
  if(feedChannel)sb.removeChannel(feedChannel).catch(()=>{});
  feedChannel=null;engagement.hidden=true;
@@ -223,6 +284,7 @@ async function refreshFeed(){
   engagement.hidden=false;
   $('rbs-live-counts').textContent=data.likes+' likes · '+data.comment_count+' comments';
   $('rbs-like').setAttribute('aria-pressed',String(data.liked));
+  socialNotice(id,data.comments);
   const list=$('rbs-comments');
   list.replaceChildren(...data.comments.map(comment=>{
    const row=document.createElement('li');
@@ -436,6 +498,7 @@ function renderAccess(){
  if(canOpen&&expanded&&!cohostDialog.open)cohostDialog.showModal();
  if((!canOpen||!expanded)&&cohostDialog.open)cohostDialog.close();
  $('rbs-owner').hidden=!owner;
+ renderWatchHost();
  $('rbs-entry').hidden=!canOpen||!expanded;
  $('rbs-private').hidden=!(owner||role);
  $('rbs-call-controls').hidden=!role;
@@ -460,10 +523,10 @@ async function requireOwner(){await access();if(!owner)throw Error('Owner login 
 async function devices(){if(!navigator.mediaDevices?.enumerateDevices)return;const d=await navigator.mediaDevices.enumerateDevices();for(const [id,kind,label] of [['rbs-camera-device','videoinput','Default camera'],['rbs-mic-device','audioinput','Default microphone'],['rbs-capture-video','videoinput','Choose capture card'],['rbs-capture-audio','audioinput','Video only / no game audio']]){const select=$(id),selected=select.value;select.replaceChildren(new Option(label,''));d.filter(x=>x.kind===kind).forEach((x,i)=>select.append(new Option(x.label||kind+' '+(i+1),x.deviceId)));if(d.some(x=>x.deviceId===selected))select.value=selected;}}
 function attachLocal(){if(!role)return;const id=role==='owner'?'owner':joinResponse?.identity;if(id){ensurePerson(id,role==='owner'?'HOST':$('rbs-name').value.trim()||joinResponse?.name||'Member');const v=videoNodes.get(id);showGameplayCamera(v,camera);}if(role==='owner'){$('rbs-game').srcObject=source;$('rbs-game').hidden=!source;$('rbs-empty').hidden=!!source;}}
 async function join(asOwner=false){if(joining||leaving||role)return;joining=true;const start=epoch,startMode=mode;try{await access();if(asOwner){if(!owner)throw Error('Owner login required');const input=$(mode==='watchparty'?'rbs-watchparty-password':'rbs-owner-password');const password=input.value.trim();input.value='';const result=await api('create',password?{password}:{});if(start!==epoch||mode!==startMode)throw Error('Call cancelled');sessionId=result.id;joinOpen=result.join_open!==false;if(result.password&&mode==='gameplay')showInvite(result.password);joinResponse=null;role='owner';joinResponse=await studio.connect('owner',sessionId);}else{const status=await api('status');if(start!==epoch||mode!==startMode)throw Error('Call cancelled');sessionId=invited?query.get('socialStudio')||status.id:status.id;const cohost=mode==='gameplay';if(mode==='gameplay'&&!sessionId)throw Error('Ask the owner to start the GAMEPLAY call first');if(mode==='watchparty'&&!sessionId)throw Error('Ask the owner to start the Watch Party first');joinResponse=await api(cohost?'cohost-token':'watchparty-token',{id:sessionId,login:$('rbs-cohost-login').value.trim(),password:$('rbs-code').value.trim(),...(cohost?{}:{visitor:visitorId()}),display_name:$('rbs-name').value.trim()});role=cohost?'cohost':'member';await studio.connect('cohost',sessionId);$('rbs-code').value='';}
- if(start!==epoch)throw Error('Call cancelled');ticket=joinResponse.renew_token;const S=window.LivekitClient.RoomEvent;studio.room.on(S.ParticipantConnected,p=>ensurePerson(p.identity,p.name||'Member'));studio.room.on(S.ParticipantDisconnected,p=>{people.delete(p.identity);videoNodes.get(p.identity)?.parentElement.remove();videoNodes.delete(p.identity);renderPeople();});for(const p of studio.room.remoteParticipants?.values()||[])ensurePerson(p.identity,p.name||'Member');ensurePerson(joinResponse.identity,role==='owner'?'HOST':joinResponse.name);connectCohostBackground(studio.room);attachLocal();cohostOpen=false;renderAccess();await devices();await viewer.disconnect();viewerId=null;$('rbs-view-stage').hidden=true;$('rbs-screen').hidden=false;say(role!=='owner'?'Joined the call. Tap Enable camera and mic and allow both permissions.':'Joined website call. Enable your camera and microphone below. YouTube/TikTok are not required.');
+ if(start!==epoch)throw Error('Call cancelled');ticket=joinResponse.renew_token;const S=window.LivekitClient.RoomEvent;studio.room.on(S.ParticipantConnected,p=>ensurePerson(p.identity,p.name||'Member'));studio.room.on(S.ParticipantDisconnected,p=>{people.delete(p.identity);videoNodes.get(p.identity)?.parentElement.remove();videoNodes.delete(p.identity);renderPeople();});for(const p of studio.room.remoteParticipants?.values()||[])ensurePerson(p.identity,p.name||'Member');ensurePerson(joinResponse.identity,role==='owner'?'HOST':joinResponse.name);connectCohostBackground(studio.room);connectWatchCommentHost(studio.room);attachLocal();cohostOpen=false;renderAccess();await devices();await viewer.disconnect();viewerId=null;$('rbs-view-stage').hidden=true;$('rbs-screen').hidden=false;say(role!=='owner'?'Joined the call. Tap Enable camera and mic and allow both permissions.':'Joined website call. Enable your camera and microphone below. YouTube/TikTok are not required.');
  }catch(e){await leave();throw e;}finally{joining=false;}}
 function showInvite(password){const url=new URL(location.pathname,location.origin);url.searchParams.set('broadcastMode',mode);url.searchParams.set('socialStudio',sessionId);url.searchParams.set('socialCohost','1');url.hash='live-broadcast';const area=$('rbs-invite');area.replaceChildren();const text=document.createElement('textarea');text.className='rbs-invite';text.readOnly=true;text.setAttribute('aria-label','Private co-host invitation');text.value='Join: '+url.href+(mode==='gameplay'?'\nID: ROCK':'')+'\nPassword: '+password+(mode==='watchparty'?'\nUse your existing approved Meeting Room login.':'');const copy=document.createElement('button');copy.textContent='COPY PRIVATE CO-HOST INVITATION';copy.onclick=run(async()=>{try{await navigator.clipboard.writeText(text.value);say('Private invitation copied; share only with your co-host.');}catch(_){text.focus();text.select();say('Invitation selected; copy and share privately.');}});area.append(text,copy);}
-async function leave(){if(leaving)return;leaving=true;epoch++;try{if(role&&ticket&&!(mode==='watchparty'&&role==='member'))await api('leave',{id:sessionId,call_token:ticket}).catch(()=>{});await studio.disconnect();source?.getTracks().forEach(t=>t.stop());camera?.getTracks().forEach(t=>t.stop());source=camera=hdmiCaptureSource=null;await audio.stop();if(mode==='gameplay')gameplayClips.forEach(clip=>clip.clear());role=null;if(!joining)cohostOpen=false;cohostPreviewBackground='';ticket=null;joinResponse=null;people.clear();videoNodes.clear();$('rbs-tiles').replaceChildren();$('rbs-game').srcObject=null;$('rbs-game').hidden=true;$('rbs-empty').hidden=false;updateSharedFullscreen();renderPeople();renderAccess();}finally{leaving=false;}}
+async function leave(){if(leaving)return;leaving=true;epoch++;try{if(role&&ticket&&!(mode==='watchparty'&&role==='member'))await api('leave',{id:sessionId,call_token:ticket}).catch(()=>{});await studio.disconnect();source?.getTracks().forEach(t=>t.stop());camera?.getTracks().forEach(t=>t.stop());source=camera=hdmiCaptureSource=null;await audio.stop();if(mode==='gameplay')gameplayClips.forEach(clip=>clip.clear());role=null;watchPartyCommentHost='';socialNotice(null);renderWatchHost();if(!joining)cohostOpen=false;cohostPreviewBackground='';ticket=null;joinResponse=null;people.clear();videoNodes.clear();$('rbs-tiles').replaceChildren();$('rbs-game').srcObject=null;$('rbs-game').hidden=true;$('rbs-empty').hidden=false;updateSharedFullscreen();renderPeople();renderAccess();}finally{leaving=false;}}
 function gameplayCameraConstraints(deviceId){
  const camera=deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:'user'}};
  return {...camera,frameRate:{ideal:24,max:30},
