@@ -48,9 +48,22 @@ class BroadcastStudio {
       if(website)await this.showOnWebsite();
     }catch(e){if(this.output===room)await this.stopOutput(false);else await room?.disconnect();throw e;}finally{this.starting=false;}
   }
+  static async confirmWebsiteOutput(request,isCurrent){
+    // The room API can briefly lag behind successful WebRTC track publication.
+    for(const delay of [0,400,800,1400]){
+     if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+     if(!isCurrent())throw Error('Output cancelled');
+     try{return await request();}
+     catch(error){
+      if(delay===1400||!/^Publish (?:the composed video and mixed audio before going live|composed video\/audio first)$/.test(error.message))throw error;
+     }
+    }
+  }
   async showOnWebsite(){
     if(!this.output)throw Error('Connect the video output first');
-    await this.api('live',{id:this.id});
+    const output=this.output,id=this.id;
+    await BroadcastStudio.confirmWebsiteOutput(()=>this.api('live',{id}),()=>this.output===output&&this.id===id);
+    if(this.output!==output||this.id!==id)throw Error('Output cancelled');
     this.website=true;
     this.onState('live');
   }
