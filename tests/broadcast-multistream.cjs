@@ -169,6 +169,7 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
     const login=await call('facebook-login');
     assert.equal(new URL(login.url).hostname,'www.facebook.com');
     assert.equal(new URL(login.url).searchParams.get('state'),login.state);
+    assert.equal(new URL(login.url).searchParams.get('scope'),'pages_show_list,pages_read_engagement,pages_manage_posts');
     assert.equal((await call('facebook-complete',{state:login.state+'x',code:'fake-code'})).status,409);
     assert.equal((await call('facebook-complete',{state:login.state,code:'fake-code'},'tournament')).status,409);
     assert.equal((await call('facebook-complete',{state:login.state,code:'fake-code'})).connected,true);

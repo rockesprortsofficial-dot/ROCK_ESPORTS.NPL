@@ -23,7 +23,7 @@ export async function facebookAuthorization(config: Config, ownerId: string, mod
   const signature=encode(new Uint8Array(await crypto.subtle.sign('HMAC',await stateKey(config),bytes('facebook-login:'+payload))));
   const url=new URL('https://www.facebook.com/'+version+'/dialog/oauth');
   url.search=new URLSearchParams({client_id:config.app,redirect_uri:config.redirect,response_type:'code',
-    scope:'pages_show_list,pages_read_engagement,pages_manage_posts,publish_video',state:payload+'.'+signature}).toString();
+    scope:'pages_show_list,pages_read_engagement,pages_manage_posts',state:payload+'.'+signature}).toString();
   return {url:url.href,state:payload+'.'+signature};
 }
 
