@@ -48,7 +48,7 @@ Deno.serve(async req=>{
     }
     const relayEnabled=()=>multistreamEnabled(name=>Deno.env.get(name));
  const relayRequest={db,mode:'tournament',action,body:body,env:(name:string)=>Deno.env.get(name),reply};
- if(action==='multistream-settings'||action==='multistream-save')return multistream({...relayRequest,ownerId:await owner()});
+ if(action==='multistream-settings'||action==='multistream-save'||action.startsWith('multistream-facebook-'))return multistream({...relayRequest,ownerId:await owner()});
  let id=String(body.id||'');
     if(['viewer-token','cohost-token','engagement'].includes(action)&&!id){const {data}=await statusQuery();id=data?.id||'';}
     if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:'Enter a valid studio ID'},400);

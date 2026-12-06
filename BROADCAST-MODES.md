@@ -52,3 +52,7 @@ The panel reports relay job state and the active source's encoder target. “Sen
 5. Promote only after those checks pass. Switch LiveKit transport with the three broadcast modes idle. To roll back, stop all platform outputs and end the studios before unsetting the ROCK transport override and feature flag. Reverting the website/Edge Functions leaves the saved preference rows available for a later rollout.
 
 Deployment status for this branch: local implementation and tests. GitHub Pages serves the static website. The relay requires a separately verified self-hosted LiveKit/Egress deployment. No production database changes, secrets, website deployment or external stream start were performed.
+
+### Facebook Page connection from Owner Live Control
+
+To enable Connect Facebook in staging, configure a Meta app with authorized Facebook Login and Page publishing permissions. Register the staging HTTPS URL for `facebook-connect-callback.html` as an exact valid OAuth redirect. Supply `ROCK_FACEBOOK_APP_ID`, `ROCK_FACEBOOK_APP_SECRET`, `ROCK_FACEBOOK_REDIRECT_URL`, and `ROCK_FACEBOOK_PAGE_ID` to both broadcast functions. Keep the app secret in server secrets. The owner connects the designated Page once from ROCK Multistream, and the service saves only an encrypted Page token in its private table. Start selected uses the secure ingest URL returned by Meta. Meta approval, token lifetime and real broadcast start/stop must be verified in staging before production.

@@ -12,6 +12,10 @@
         <p class="lb-note">Platform LIVE permission and an authorized RTMP destination are required. Stream keys are configured on the server.</p>
         <fieldset disabled>
           <legend>Platforms for this mode</legend>
+          <div class="lb-toolbar" data-facebook-login hidden>
+            <button type="button" data-action="connect-facebook">Connect Facebook</button>
+            <span data-facebook-connection></span>
+          </div>
           ${Object.entries(names).map(([key, name]) => `<div class="lb-toolbar">
             <label><input type="checkbox" name="${key}"> ${name}</label>
             <span data-state="${key}"></span>
@@ -38,9 +42,11 @@
       let configured = {};
       let busy = false;
       let dirty = false;
+      let cancelLogin;
       const valid = token => token === generation && box.isConnected && box.open && box.getClientRects().length > 0 && active();
       const reset = () => {
         generation++;
+        cancelLogin?.();
         clearTimeout(timer);
         fieldset.disabled = true;
         inputs.forEach(input => { input.checked = false; });
@@ -52,6 +58,8 @@
       };
       const showSettings = result => {
         configured = result.configured;
+        box.querySelector('[data-facebook-login]').hidden = !result.facebookLoginReady;
+        box.querySelector('[data-facebook-connection]').textContent = result.facebookConnected ? 'Facebook Page authorized' : 'Facebook Page authorization required';
         dirty = false;
         inputs.forEach(input => {
           input.checked = result.selected.includes(input.name);
@@ -100,6 +108,41 @@
         dirty = true;
         status.textContent = 'Save platform choices to use the updated selection.';
       });
+      async function connectFacebook(token) {
+        const popup = window.open('about:blank', '_blank', 'popup,width=620,height=730');
+        if (!popup) throw Error('Allow pop-ups to connect Facebook.');
+        try {
+          const {url, state} = await api('multistream-facebook-login');
+          if (!valid(token)) return;
+          const login = new URL(url);
+          if (login.origin !== 'https://www.facebook.com') throw Error('Invalid Facebook authorization URL.');
+          const code = await new Promise((resolve,reject) => {
+            const cleanup = () => {
+              clearTimeout(timeout);
+              window.removeEventListener('message', receive);
+              cancelLogin = null;
+            };
+            const receive = event => {
+              if (event.origin !== location.origin || event.source !== popup ||
+                  event.data?.type !== 'rock-facebook-return' || event.data.state !== state) return;
+              cleanup();
+              if (typeof event.data.code === 'string' && event.data.code) resolve(event.data.code);
+              else reject(Error('Facebook authorization was cancelled.'));
+            };
+            cancelLogin = () => { cleanup(); reject(Error('Facebook authorization was cancelled.')); };
+            const timeout = setTimeout(cancelLogin, 300000);
+            window.addEventListener('message', receive);
+            popup.location.href = login.href;
+          });
+          if (!valid(token)) return;
+          await api('multistream-facebook-complete',{state,code});
+          if (!valid(token)) return;
+          const settings = await api('multistream-settings');
+          if (!valid(token)) return;
+          showSettings(settings);
+          status.textContent = 'Facebook Page authorized.';
+        } finally { popup.close(); }
+      }
       box.addEventListener('click', async event => {
         const button = event.target.closest('button[data-action]');
         const token = generation;
@@ -113,7 +156,9 @@
         fieldset.disabled = true;
         busy = true;
         try {
-          if (action === 'save') {
+          if (action === 'connect-facebook') {
+            await connectFacebook(token);
+          } else if (action === 'save') {
             const result = await api('multistream-save', {platforms: inputs.filter(input => input.checked).map(input => input.name)});
             if (valid(token)) {
               showSettings(result);

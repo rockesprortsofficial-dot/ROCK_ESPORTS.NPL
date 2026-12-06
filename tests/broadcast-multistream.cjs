@@ -12,6 +12,7 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
       await sql.exec('set role '+role);
       await assert.rejects(sql.query('select * from rock_multistream_preferences'), /permission denied/);
       await assert.rejects(sql.query('select * from rock_multistream_leases'), /permission denied/);
+      await assert.rejects(sql.query('select * from rock_multistream_facebook'), /permission denied/);
       await sql.exec('reset role');
     }
     await sql.exec('set role service_role');
@@ -31,7 +32,7 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
         if (command === 'select' || command === 'delete') query = command+' '+(command==='select'?'* ':'')+'from '+table+where(params);
         if (command === 'update') query = 'update '+table+' set '+keys.map((k,i)=>k+'='+slots[i]).join(',')+where(params)+' returning *';
         if (command === 'insert' || command === 'upsert') query = 'insert into '+table+' ('+keys.join(',')+') values ('+slots.join(',')+')'+
-          (command==='upsert'?' on conflict (owner_id,mode) do update set platforms=excluded.platforms':'');
+          (command==='upsert'?(table==='rock_multistream_facebook'?' on conflict (owner_id) do update set sealed_token=excluded.sealed_token':' on conflict (owner_id,mode) do update set platforms=excluded.platforms'):'');
         try {
           const {rows} = await sql.query(query, params);
           return {data:one?rows[0]||null:rows};
@@ -55,6 +56,15 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
     let videoReady = true, failure = '', blockStart, legacy = null;
     const graph = [];
     const request = async (url, options) => {
+      url=String(url);
+      if(url.includes('/oauth/access_token?')){
+        assert.equal(new URL(url).searchParams.get('redirect_uri'),env.ROCK_FACEBOOK_REDIRECT_URL);
+        return Response.json({access_token:'TEST_USER_TOKEN'});
+      }
+      if(url.endsWith('/12345?fields=id%2Caccess_token')){
+        assert.equal(options.headers.Authorization,'Bearer TEST_USER_TOKEN');
+        return Response.json({id:'12345',access_token:'TEST_PAGE_TOKEN'});
+      }
       graph.push([url,JSON.parse(options.body)]);
       assert.equal(options.headers.Authorization,'Bearer TEST_PAGE_TOKEN');
       return Response.json(url.endsWith('/live_videos')
@@ -138,6 +148,22 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
     assert.deepEqual((await call('start')).requested,['facebook']);
     assert.equal(graph.at(-1)[0],'https://graph.facebook.com/v27.0/12345/live_videos');
     assert.equal(graph.at(-1)[1].stop_on_delete_stream,true);
+    await call('stop');
+    delete env.ROCK_FACEBOOK_PAGE_ACCESS_TOKEN;
+    env.ROCK_FACEBOOK_APP_ID='123';
+    env.ROCK_FACEBOOK_APP_SECRET='sandbox-app-secret';
+    env.ROCK_FACEBOOK_REDIRECT_URL='https://rock-staging.test/facebook-connect-callback.html';
+    const login=await call('facebook-login');
+    assert.equal(new URL(login.url).hostname,'www.facebook.com');
+    assert.equal(new URL(login.url).searchParams.get('state'),login.state);
+    assert.equal((await call('facebook-complete',{state:login.state+'x',code:'fake-code'})).status,409);
+    assert.equal((await call('facebook-complete',{state:login.state,code:'fake-code'},'tournament')).status,409);
+    assert.equal((await call('facebook-complete',{state:login.state,code:'fake-code'})).connected,true);
+    assert.equal((await call('settings',{},'watchparty')).facebookConnected,true);
+    const connection=(await sql.query('select sealed_token from rock_multistream_facebook')).rows[0];
+    assert.ok(connection.sealed_token);
+    assert.doesNotMatch(connection.sealed_token,/TEST_PAGE_TOKEN/);
+    assert.deepEqual((await call('start')).requested,['facebook']);
     await call('stop');
     console.log('PASS: three-mode preferences, grants, validated server destinations, independent outputs, partial failures, lease exclusion and website-only transition.');
   } finally { await sql.close(); }

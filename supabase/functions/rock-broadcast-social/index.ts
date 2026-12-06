@@ -60,7 +60,7 @@ Deno.serve(async req=>{
  }
  const relayEnabled=()=>multistreamEnabled(name=>Deno.env.get(name));
  const relayRequest={db,mode,action,body:b,env:(name:string)=>Deno.env.get(name),reply};
- if(action==='multistream-settings'||action==='multistream-save')return multistream({...relayRequest,ownerId:await owner()});
+ if(action==='multistream-settings'||action==='multistream-save'||action.startsWith('multistream-facebook-'))return multistream({...relayRequest,ownerId:await owner()});
  let id=String(b.id||'');if(!id&&['member-token','watchparty-token','viewer-token'].includes(action))id=(await latest())?.id||'';
  if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:'Owner must start this mode first'},404);
  const row=await checked(db.from('rock_broadcast_social_sessions').select('*').eq('id',id).eq('mode',mode).maybeSingle());

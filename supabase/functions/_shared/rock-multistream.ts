@@ -1,9 +1,11 @@
+import {facebookAuthorization, facebookLoginConfig, facebookPageToken, openFacebookToken, sealFacebookToken} from './rock-facebook-login.ts';
+
 export function multistreamEnabled(env: (name: string) => string | undefined) {
   return env('ROCK_MULTISTREAM_ENABLED') === 'true' && !!env('ROCK_BROADCAST_LIVEKIT_URL');
 }
 
 export const multistreamActions = ['multistream-settings', 'multistream-save', 'multistream-status',
-  'multistream-start', 'multistream-stop'];
+  'multistream-start', 'multistream-stop', 'multistream-facebook-login', 'multistream-facebook-complete'];
 
 const platforms = ['tiktok', 'facebook', 'youtube'] as const;
 type Platform = typeof platforms[number];
@@ -87,13 +89,33 @@ type RelayOptions = {
 
 export async function multistream(options: RelayOptions) {
   const {db, ownerId, mode, action, body, id, ready, list, start, stop, env, reply, legacyId, quality, request = fetch} = options;
+  const login = facebookLoginConfig(env);
+  const facebookTokens = () => db.from('rock_multistream_facebook');
+  if (action === 'multistream-facebook-login' || action === 'multistream-facebook-complete') {
+    if (!login) return reply({error:'Facebook Login is awaiting Meta app configuration.'}, 503);
+    try {
+      if (action === 'multistream-facebook-login') return reply(await facebookAuthorization(login,ownerId,mode));
+      if (typeof body.state !== 'string' || typeof body.code !== 'string') return reply({error:'Invalid Facebook authorization.'},400);
+      const pageToken = await facebookPageToken(login,ownerId,mode,body.state,body.code,request);
+      const result = await facebookTokens().upsert({owner_id:ownerId,sealed_token:await sealFacebookToken(login,ownerId,pageToken)});
+      if (result.error) throw Error('Could not save connection');
+      return reply({connected:true});
+    } catch { return reply({error:'Facebook authorization failed. Verify the Page permission and reconnect.'},409); }
+  }
   if (!multistreamEnabled(env)) return reply({error: 'ROCK relay is awaiting server activation.'}, 503);
   const preferences = () => db.from('rock_multistream_preferences');
   const destinations = Object.fromEntries(platforms.map(p => [p, configuredDestination(
     env('ROCK_' + mode.toUpperCase() + '_' + p.toUpperCase() + '_RTMP_URL') ||
     env('BROADCAST_' + p.toUpperCase() + '_RTMP_URL') || '', p)])) as Record<Platform, string>;
   const pageId = env('ROCK_FACEBOOK_PAGE_ID') || '';
-  const pageToken = env('ROCK_FACEBOOK_PAGE_ACCESS_TOKEN') || '';
+  let pageToken = env('ROCK_FACEBOOK_PAGE_ACCESS_TOKEN') || '';
+  let facebookConnected = false;
+  if(login){
+    try{
+      const saved = await facebookTokens().select('sealed_token').eq('owner_id',ownerId).maybeSingle();
+      if(saved.data?.sealed_token){pageToken=await openFacebookToken(login,ownerId,saved.data.sealed_token);facebookConnected=true;}
+    }catch { /* Reconnect after an app secret rotation. */ }
+  }
   const facebookPage = /^\d+$/.test(pageId) && pageToken ? {id: pageId, token: pageToken} : null;
   const available = (p: Platform) => !!destinations[p] || (p === 'facebook' && !!facebookPage);
   const configured = Object.fromEntries(platforms.map(p => [p, available(p)]));
@@ -107,7 +129,7 @@ export async function multistream(options: RelayOptions) {
     const saved = await preferences().select('platforms').eq('owner_id', ownerId).eq('mode', mode).maybeSingle();
     if (saved.error) throw Error();
     const selected: Platform[] = saved.data?.platforms || [];
-    if (action === 'multistream-settings' || action === 'multistream-save') return reply({selected, configured});
+    if (action === 'multistream-settings' || action === 'multistream-save') return reply({selected, configured, facebookLoginReady:!!login, facebookConnected});
     if (!id || !ready || !list || !start || !stop) return reply({error: 'Start the website broadcast first.'}, 409);
 
     const jobsFor = async (legacy: string | null) => (await list()).filter(job => job.egressId !== legacy);
