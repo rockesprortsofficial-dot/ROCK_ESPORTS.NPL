@@ -16,11 +16,15 @@ Deno.serve(async req=>{
  const customMedia=!!Deno.env.get('ROCK_BROADCAST_LIVEKIT_URL');
  const mediaKey=customMedia?Deno.env.get('ROCK_BROADCAST_LIVEKIT_API_KEY'):key;
  const mediaSecret=customMedia?Deno.env.get('ROCK_BROADCAST_LIVEKIT_API_SECRET'):secret;
- if(!url||!service||!anon||!lk||!key||!secret||!mediaKey||!mediaSecret)return reply({error:'Broadcast call service is not configured'},503);
- const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}}),endpoint=lk.replace(/^wss:/,'https:').replace(/^ws:/,'http:'),rooms=new RoomServiceClient(endpoint,mediaKey,mediaSecret),egress=new EgressClient(endpoint,mediaKey,mediaSecret);
+ if(!url||!service||!anon)return reply({error:'Broadcast call service is not configured'},503);
+ const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const capacity=mode==='watchparty'?21:Math.min(500,Math.max(2,Number(Deno.env.get('BROADCAST_SOCIAL_MAX_PARTICIPANTS'))||100));
  const checked=async(q:any)=>{const r=await q;if(r.error)throw Error('DATABASE');return r.data;};
  const owner=async()=>{const jwt=(req.headers.get('Authorization')||'').replace(/^Bearer\s+/i,'');if(!jwt)throw Error('OWNER');const scoped=createClient(url,anon,{global:{headers:{Authorization:'Bearer '+jwt}},auth:{persistSession:false}});const {data,error}=await scoped.auth.getUser(jwt);if(error||!data.user||(await scoped.rpc('rock_broadcast_is_owner')).data!==true)throw Error('OWNER');return data.user.id;};
+ const relayRequest={db,mode,action,body:b,env:(name:string)=>Deno.env.get(name),reply};
+ if(action.startsWith('multistream-facebook-'))return multistream({...relayRequest,ownerId:await owner()});
+ if(!lk||!key||!secret||!mediaKey||!mediaSecret)return reply({error:'Broadcast call service is not configured'},503);
+ const endpoint=lk.replace(/^wss:/,'https:').replace(/^ws:/,'http:'),rooms=new RoomServiceClient(endpoint,mediaKey,mediaSecret),egress=new EgressClient(endpoint,mediaKey,mediaSecret);
  const latest=()=>checked(db.from('rock_broadcast_social_sessions').select('*').eq('mode',mode).eq('ended',false).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(1).maybeSingle());
  if(action==='status'){
   const row=await latest(),status=publicStatus(row);
@@ -59,8 +63,7 @@ Deno.serve(async req=>{
   await checked(db.from('rock_broadcast_social_sessions').insert({id,mode,owner_id:ownerId,invite_hash:mode==='gameplay'||supplied?await gameplayInviteHash(secret,id,password):await digest(id+':'+password),...(mode==='watchparty'&&supplied?{watchparty_password_required:true}:{})}));return reply({id,mode,password,capacity},201);
  }
  const relayEnabled=()=>multistreamEnabled(name=>Deno.env.get(name));
- const relayRequest={db,mode,action,body:b,env:(name:string)=>Deno.env.get(name),reply};
- if(action==='multistream-settings'||action==='multistream-save'||action.startsWith('multistream-facebook-'))return multistream({...relayRequest,ownerId:await owner()});
+ if(action==='multistream-settings'||action==='multistream-save')return multistream({...relayRequest,ownerId:await owner()});
  let id=String(b.id||'');if(!id&&['member-token','watchparty-token','viewer-token'].includes(action))id=(await latest())?.id||'';
  if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:'Owner must start this mode first'},404);
  const row=await checked(db.from('rock_broadcast_social_sessions').select('*').eq('id',id).eq('mode',mode).maybeSingle());

@@ -20,9 +20,8 @@ Deno.serve(async req=>{
     const customMedia=!!Deno.env.get('ROCK_BROADCAST_LIVEKIT_URL');
  const mediaKey=customMedia?Deno.env.get('ROCK_BROADCAST_LIVEKIT_API_KEY'):key;
  const mediaSecret=customMedia?Deno.env.get('ROCK_BROADCAST_LIVEKIT_API_SECRET'):secret;
- if(!url||!service||!anon||!lk||!key||!secret||!mediaKey||!mediaSecret)return reply({error:'Broadcast studio has not been configured'},503);
+ if(!url||!service||!anon)return reply({error:'Broadcast studio has not been configured'},503);
     const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
-    const endpoint=lk.replace(/^wss:/,'https:').replace(/^ws:/,'http:'),rooms=new RoomServiceClient(endpoint,mediaKey,mediaSecret),egress=new EgressClient(endpoint,mediaKey,mediaSecret);
     const youtube=Deno.env.get('BROADCAST_YOUTUBE_RTMP_URL')||'',tiktok=Deno.env.get('BROADCAST_TIKTOK_RTMP_URL')||'';
     const platforms={youtube:!!youtube,tiktok:!!tiktok};
     const owner=async()=>{
@@ -33,6 +32,10 @@ Deno.serve(async req=>{
       const check=await scoped.rpc('rock_broadcast_is_owner');if(check.error||check.data!==true)throw Error('OWNER_REQUIRED');
       return user.user.id;
     };
+ const relayRequest={db,mode:'tournament',action,body:body,env:(name:string)=>Deno.env.get(name),reply};
+ if(action.startsWith('multistream-facebook-'))return multistream({...relayRequest,ownerId:await owner()});
+ if(!lk||!key||!secret||!mediaKey||!mediaSecret)return reply({error:'Broadcast studio has not been configured'},503);
+    const endpoint=lk.replace(/^wss:/,'https:').replace(/^ws:/,'http:'),rooms=new RoomServiceClient(endpoint,mediaKey,mediaSecret),egress=new EgressClient(endpoint,mediaKey,mediaSecret);
     if(action==='create'){
       const ownerId=await owner(),id=crypto.randomUUID(),code=Array.from(crypto.getRandomValues(new Uint8Array(24))).map(n=>n.toString(16).padStart(2,'0')).join('');
       await db.from('rock_broadcast_studios').update({ended:true,live:false}).eq('ended',false).lt('expires_at',new Date().toISOString());
@@ -47,8 +50,7 @@ Deno.serve(async req=>{
       return reply(safeStatus(row,{youtube:false,tiktok:false}));
     }
     const relayEnabled=()=>multistreamEnabled(name=>Deno.env.get(name));
- const relayRequest={db,mode:'tournament',action,body:body,env:(name:string)=>Deno.env.get(name),reply};
- if(action==='multistream-settings'||action==='multistream-save'||action.startsWith('multistream-facebook-'))return multistream({...relayRequest,ownerId:await owner()});
+ if(action==='multistream-settings'||action==='multistream-save')return multistream({...relayRequest,ownerId:await owner()});
  let id=String(body.id||'');
     if(['viewer-token','cohost-token','engagement'].includes(action)&&!id){const {data}=await statusQuery();id=data?.id||'';}
     if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:'Enter a valid studio ID'},400);
