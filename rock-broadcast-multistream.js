@@ -9,7 +9,7 @@
       box.className = 'lb-panel';
       box.innerHTML = `<summary>ROCK Multistream</summary>
         <p class="lb-note">Start website output first. Save the platforms you want for this mode, then start them. Start selected applies the saved selection to the current output. With everything off, it keeps the stream on the website.</p>
-        <p class="lb-note">Platform LIVE permission and an authorized RTMP destination are required. Stream keys are configured on the server.</p>
+        <p class="lb-note">Connect your YouTube channel and Facebook Page here. The server gets the streaming details for connected accounts. TikTok needs authorized LIVE access before it can start.</p>
         <fieldset disabled>
           <legend>Platforms for this mode</legend>
           <div class="lb-toolbar" data-facebook-login hidden>
@@ -39,15 +39,24 @@
       const quality = box.querySelector('[data-quality]');
       const inputs = [...box.querySelectorAll('input')];
       const youtubeConsent = () => window.RockYouTubeBroadcast?.multistreamConsent?.(mode);
+      const platformSetup = name => {
+        if (name === 'youtube' && youtubeConsent()) return 'YouTube account ready';
+        if (configured[name]) return 'Ready to start';
+        if (name === 'youtube') return 'Connect YouTube and complete its LIVE settings';
+        if (name === 'facebook') return facebookCanConnect ? 'Connect your Facebook Page' : 'Facebook LIVE setup pending';
+        return 'Awaiting TikTok LIVE access';
+      };
       const syncYouTube = () => {
         if (!box.isConnected || !box.open || !active()) return;
         const ready = !!youtubeConsent();
         box.querySelector('[data-action=start][data-platform=youtube]').disabled = !ready && !configured.youtube;
-        if (ready) box.querySelector('[data-state=youtube]').textContent = 'YouTube account ready';
+        const label = box.querySelector('[data-state=youtube]');
+        if (!label.dataset.relayState || label.dataset.relayState==='idle') label.textContent=platformSetup('youtube');
       };
       let generation = 0;
       let timer;
       let configured = {};
+      let facebookCanConnect = false;
       let busy = false;
       let dirty = false;
       let cancelLogin;
@@ -58,7 +67,7 @@
         clearTimeout(timer);
         fieldset.disabled = true;
         inputs.forEach(input => { input.checked = false; });
-        box.querySelectorAll('[data-state]').forEach(label => { label.textContent = ''; });
+        box.querySelectorAll('[data-state]').forEach(label => { label.textContent = ''; delete label.dataset.relayState; });
         quality.textContent = '';
         status.textContent = '';
         busy = false;
@@ -66,13 +75,14 @@
       };
       const showSettings = result => {
         configured = result.configured;
+        facebookCanConnect = !!result.facebookLoginReady;
         box.querySelector('[data-facebook-login]').hidden = !result.facebookLoginReady;
         box.querySelector('[data-facebook-connection]').textContent = result.facebookConnected ? 'Facebook Page authorized' : 'Facebook Page authorization required';
         dirty = false;
         inputs.forEach(input => {
           input.checked = result.selected.includes(input.name);
           box.querySelector('[data-action=start][data-platform="'+input.name+'"]').disabled = !configured[input.name];
-          box.querySelector('[data-state="'+input.name+'"]').textContent = configured[input.name] ? 'RTMP configured' : 'Authorized RTMP required';
+          box.querySelector('[data-state="'+input.name+'"]').textContent = platformSetup(input.name);
         });
         syncYouTube();
       };
@@ -82,8 +92,8 @@
         if (!valid(token) || busy) return;
         result.outputs.forEach(output => {
           const label = box.querySelector('[data-state="'+output.platform+'"]');
-          label.textContent = output.state === 'idle' && output.platform === 'youtube' && youtubeConsent() ? 'YouTube account ready' :
-            output.state === 'idle' && !configured[output.platform] ? 'Authorized RTMP required' : output.state;
+          label.dataset.relayState = output.state;
+          label.textContent = output.state === 'idle' ? platformSetup(output.platform) : output.state;
         });
         quality.textContent = result.quality ?
           'Relay target · ' + result.quality.width + ' × ' + result.quality.height + ' · 30 FPS · 4 Mbps video' : 'Website source offline or reconnecting.';
@@ -197,7 +207,7 @@
                 const skipped = (result.skipped || []).map(key => names[key]);
                 status.textContent = result.websiteOnly ? 'Website-only output.' :
                   action === 'start' ? 'Platform start requested. ' + (skipped.length
-                    ? 'Awaiting authorized RTMP: ' + skipped.join(', ') + '.'
+                    ? 'Awaiting platform setup: ' + skipped.join(', ') + '.'
                     : 'Check the relay status for each platform.') : 'Platform stop requested.';
               }
             }

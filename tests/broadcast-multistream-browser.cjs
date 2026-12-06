@@ -50,7 +50,7 @@ const {chromium} = require('playwright');
     await action('Save platform choices').click();
     await open('watchparty');
     assert.ok(await action('Start TikTok').isDisabled());
-    assert.equal(await page.locator('[data-state=tiktok]').textContent(),'Authorized RTMP required');
+    assert.equal(await page.locator('[data-state=tiktok]').textContent(),'Awaiting TikTok LIVE access');
     assert.equal(await page.getByLabel('Facebook',{exact:true}).isChecked(),false);
     await action('Start selected').click();
     assert.match(await page.getByRole('status').textContent(),/Website-only/);
