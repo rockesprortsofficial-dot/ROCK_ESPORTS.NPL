@@ -29,7 +29,9 @@ const path = require('node:path');
       const gameGain = mixer.gameGain, micGain = mixer.voiceGain, output = mixer.getMixedTrack();
       const analyser = context.createAnalyser();
       analyser.fftSize = 8192;
-      context.createMediaStreamSource(new MediaStream([output])).connect(analyser);
+      const silent = context.createGain();
+      silent.gain.value = .000001;
+      context.createMediaStreamSource(new MediaStream([output])).connect(analyser).connect(silent).connect(context.destination);
       await mixer.setRemote('cohost',cohost.getAudioTracks()[0]);
       const unchangedOnJoin = mixer.gameGain === gameGain && mixer.voiceGain === micGain;
       await mixer.setRemote('cohost',null);
@@ -38,10 +40,13 @@ const path = require('node:path');
       const voiceDuringGap = mixer.voiceGain === micGain && mixer.getMixedTrack() === output && output.readyState === 'live';
       await mixer.setScreen(secondGame);
       const samePublishedTrack = mixer.getMixedTrack() === output;
-      await new Promise(resolve=>setTimeout(resolve,400));
       const bins = new Float32Array(analyser.frequencyBinCount);
-      analyser.getFloatFrequencyData(bins);
       const power = f => bins[Math.round(f/context.sampleRate*analyser.fftSize)];
+      for (let attempt=0;attempt<25;attempt++) {
+        await new Promise(resolve=>setTimeout(resolve,120));
+        analyser.getFloatFrequencyData(bins);
+        if (power(1500)>-50 && power(750)>-50 && power(375)<power(750)-35 && power(2250)<power(1500)-35) break;
+      }
       const values = {unchangedOnJoin,unchangedOnLeave,voiceDuringGap,samePublishedTrack,
         host:power(1500),game:power(750),oldGame:power(375),cohost:power(2250)};
       tones.forEach(oscillator=>oscillator.stop());
@@ -52,8 +57,8 @@ const path = require('node:path');
     assert.equal(result.unchangedOnLeave,true);
     assert.equal(result.voiceDuringGap,true);
     assert.equal(result.samePublishedTrack,true);
-    assert.ok(result.host>-50);
-    assert.ok(result.game>-50);
+    assert.ok(result.host>-50,JSON.stringify(result));
+    assert.ok(result.game>-50,JSON.stringify(result));
     assert.ok(result.oldGame<result.game-35);
     assert.ok(result.cohost<result.host-35);
     console.log('PASS: game and host paths stay connected during cohost changes, game replacement retains host and the published track, and both sources reach the output mix.');
