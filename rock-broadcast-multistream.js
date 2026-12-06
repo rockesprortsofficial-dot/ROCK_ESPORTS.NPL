@@ -4,7 +4,7 @@
   const names = {tiktok: 'TikTok', facebook: 'Facebook', youtube: 'YouTube'};
 
   window.RockMultistream = {
-    mount({anchor, api, active, readSession}) {
+    mount({anchor, api, active, readSession, mode}) {
       const box = document.createElement('details');
       box.className = 'lb-panel';
       box.innerHTML = `<summary>ROCK Multistream</summary>
@@ -19,6 +19,7 @@
           ${Object.entries(names).map(([key, name]) => `<div class="lb-toolbar">
             <label><input type="checkbox" name="${key}"> ${name}</label>
             <span data-state="${key}"></span>
+            ${key === 'youtube' && window.RockYouTubeBroadcast ? '<button type="button" data-action="youtube-settings">YouTube account settings</button>' : ''}
             <button type="button" data-action="start" data-platform="${key}">Start ${name}</button>
             <button type="button" data-action="stop" data-platform="${key}">Stop ${name}</button>
           </div>`).join('')}
@@ -37,6 +38,13 @@
       const status = box.querySelector('[role=status]');
       const quality = box.querySelector('[data-quality]');
       const inputs = [...box.querySelectorAll('input')];
+      const youtubeConsent = () => window.RockYouTubeBroadcast?.multistreamConsent?.(mode);
+      const syncYouTube = () => {
+        if (!box.isConnected || !box.open || !active()) return;
+        const ready = !!youtubeConsent();
+        box.querySelector('[data-action=start][data-platform=youtube]').disabled = !ready && !configured.youtube;
+        if (ready) box.querySelector('[data-state=youtube]').textContent = 'YouTube account ready';
+      };
       let generation = 0;
       let timer;
       let configured = {};
@@ -66,6 +74,7 @@
           box.querySelector('[data-action=start][data-platform="'+input.name+'"]').disabled = !configured[input.name];
           box.querySelector('[data-state="'+input.name+'"]').textContent = configured[input.name] ? 'RTMP configured' : 'Authorized RTMP required';
         });
+        syncYouTube();
       };
       const refresh = async (token, id) => {
         if (!id || !valid(token)) return;
@@ -73,7 +82,8 @@
         if (!valid(token) || busy) return;
         result.outputs.forEach(output => {
           const label = box.querySelector('[data-state="'+output.platform+'"]');
-          label.textContent = output.state === 'idle' && !configured[output.platform] ? 'Authorized RTMP required' : output.state;
+          label.textContent = output.state === 'idle' && output.platform === 'youtube' && youtubeConsent() ? 'YouTube account ready' :
+            output.state === 'idle' && !configured[output.platform] ? 'Authorized RTMP required' : output.state;
         });
         quality.textContent = result.quality ?
           'Relay target · ' + result.quality.width + ' × ' + result.quality.height + ' · 30 FPS · 4 Mbps video' : 'Website source offline or reconnecting.';
@@ -89,6 +99,11 @@
           schedule(token);
         }, 8000);
       };
+      const accountListener = () => {
+        if (!box.isConnected) window.removeEventListener('rock-youtube-connection',accountListener);
+        else syncYouTube();
+      };
+      window.addEventListener('rock-youtube-connection',accountListener);
       box.addEventListener('toggle', async () => {
         reset();
         const token = generation;
@@ -148,6 +163,10 @@
         const token = generation;
         if (!button || !valid(token) || busy || fieldset.disabled) return;
         const {action, platform} = button.dataset;
+        if (action === 'youtube-settings') {
+          window.RockYouTubeBroadcast?.focusControls?.(mode);
+          return;
+        }
         if (dirty && (action === 'start' || action === 'stop-selected')) {
           status.textContent = 'Save platform choices first.';
           return;
@@ -169,8 +188,11 @@
             if (!valid(token)) return;
             if (!id) throw Error('Start the website broadcast first.');
             if (action !== 'status') {
+              const youtube = action === 'start' && (!platform || platform === 'youtube') &&
+                inputs.some(input=>input.name==='youtube'&&input.checked) ? youtubeConsent() : undefined;
+              if (youtube && !window.confirm('Start '+youtube.privacy+' streaming on your connected YouTube channel?')) return;
               const result = await api('multistream-'+(action === 'stop-selected' ? 'stop' : action),
-                {id, platform, selectedOnly: action === 'stop-selected'});
+                {id, platform, selectedOnly: action === 'stop-selected', youtube});
               if (valid(token)) {
                 const skipped = (result.skipped || []).map(key => names[key]);
                 status.textContent = result.websiteOnly ? 'Website-only output.' :

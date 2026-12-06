@@ -1,3 +1,4 @@
+import {startYouTubeAccount, youtubeConsent} from './rock-youtube-account.ts';
 import {facebookAuthorization, facebookLoginConfig, facebookPageToken, openFacebookToken, sealFacebookToken} from './rock-facebook-login.ts';
 
 export function multistreamEnabled(env: (name: string) => string | undefined) {
@@ -117,7 +118,8 @@ export async function multistream(options: RelayOptions) {
     }catch { /* Reconnect after an app secret rotation. */ }
   }
   const facebookPage = /^\d+$/.test(pageId) && pageToken ? {id: pageId, token: pageToken} : null;
-  const available = (p: Platform) => !!destinations[p] || (p === 'facebook' && !!facebookPage);
+  const youtube = action === 'multistream-start' ? youtubeConsent(body.youtube) : null;
+  const available = (p: Platform) => !!destinations[p] || (p === 'facebook' && !!facebookPage) || (p === 'youtube' && !!youtube);
   const configured = Object.fromEntries(platforms.map(p => [p, available(p)]));
   try {
     if (action === 'multistream-save') {
@@ -180,7 +182,9 @@ export async function multistream(options: RelayOptions) {
       if (!targets.length) return reply({websiteOnly: true});
       const pending = configuredTargets.filter(p => !jobs.some(job => platformFor(job) === p));
       const results = await Promise.allSettled(pending.map(p =>
-        p === 'facebook' && facebookPage ? startFacebookPage(facebookPage, mode, start, request) : start(destinations[p])));
+        p === 'facebook' && facebookPage ? startFacebookPage(facebookPage, mode, start, request) :
+          p === 'youtube' && youtube ? startYouTubeAccount(youtube, start, url => configuredDestination(url,'youtube'), request) :
+          start(destinations[p])));
       const failed = pending.filter((_, i) => results[i].status === 'rejected');
       if (failed.length) return reply({error: 'Could not start: ' + failed.join(', ') + '. Check relay capacity and platform permissions.'}, 502);
       return reply({requested: configuredTargets, skipped});

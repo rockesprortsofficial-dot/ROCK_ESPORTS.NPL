@@ -523,7 +523,7 @@ function openMultistream() {
  const anchor=$('rbs-platform-start').closest('details');
  if(anchor.nextElementSibling?.dataset.multistream===selectedMode)return;
  if(anchor.nextElementSibling?.dataset.multistream)anchor.nextElementSibling.remove();
- closeMultistream=window.RockMultistream?.mount({anchor,
+ closeMultistream=window.RockMultistream?.mount({anchor,mode:selectedMode,
   api:(action,body)=>api(action,{...body,mode:selectedMode}),
   active:()=>owner&&mode===selectedMode&&!panel.hidden&&!root.hidden,
   readSession:async()=>sessionId||(await api('status',{mode:selectedMode})).id});
@@ -674,7 +674,7 @@ platformStatusButton.onclick=async()=>{
 };
 $('rbs-platform-stop').onclick=run(async()=>{await requireOwner();await api('stop-simulcast',{id:sessionId});window.RockYouTubeBroadcast?.release(mode);say('Platform streams stopped; website call/output continues.');});const view=$('rbs-view'),viewStage=$('rbs-view-stage'),viewFullscreen=$('rbs-view-fullscreen');
 window.RockYouTubeBroadcast?.mount($('rbs-platform-stop').parentElement,{
- isOwner:()=>owner,
+ isOwner:()=>owner&&mode!=='tournament',
  context:()=>mode,
  active:()=>!!studio.output,
  fps:()=>mode==='gameplay'&&$('rbs-game-fps').value==='60'?60:30,

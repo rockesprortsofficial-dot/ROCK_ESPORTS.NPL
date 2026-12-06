@@ -55,8 +55,20 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
     const jobs = [];
     let videoReady = true, failure = '', blockStart, legacy = null;
     const graph = [];
+    const google = [];
+    const consent = {channelId:'UC'+'x'.repeat(22),token:'test-google-consent-token',title:'ROCK broadcast test',privacy:'private',madeForKids:false};
     const request = async (url, options) => {
       url=String(url);
+      if(url.startsWith('https://www.googleapis.com/youtube/v3/')){
+        assert.equal(options.headers.Authorization,'Bearer '+consent.token);
+        const resource=new URL(url).pathname.split('/v3/')[1];
+        google.push([resource,options.method,options.body?JSON.parse(options.body):null]);
+        if(options.method==='DELETE')return new Response(null,{status:204});
+        if(resource==='channels')return Response.json({items:[{id:consent.channelId}]});
+        if(resource==='liveStreams')return Response.json({id:'new-stream',cdn:{ingestionInfo:{rtmpsIngestionAddress:'rtmps://a.rtmps.youtube.com/live2',streamName:'TEST_YOUTUBE_AUTO'}}});
+        if(resource==='liveBroadcasts')return Response.json({id:'new-event',snippet:{channelId:consent.channelId}});
+        return Response.json({id:'new-event'});
+      }
       if(url.includes('/oauth/access_token?')){
         assert.equal(new URL(url).searchParams.get('redirect_uri'),env.ROCK_FACEBOOK_REDIRECT_URL);
         return Response.json({access_token:'TEST_USER_TOKEN'});
@@ -82,7 +94,7 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
         },
         stop:async id=>{jobs.find(job=>job.egressId===id).status=3;}});
       const result = await response.json();
-      assert.doesNotMatch(JSON.stringify(result), /TEST_(FACEBOOK|TIKTOK|YOUTUBE)/);
+      assert.doesNotMatch(JSON.stringify(result), /TEST_(FACEBOOK|TIKTOK|YOUTUBE)|test-google-consent-token/);
       return {status:response.status,...result};
     };
 
@@ -165,6 +177,18 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
     assert.doesNotMatch(connection.sealed_token,/TEST_PAGE_TOKEN/);
     assert.deepEqual((await call('start')).requested,['facebook']);
     await call('stop');
+    delete env.BROADCAST_YOUTUBE_RTMP_URL;
+    await call('save',{platforms:['youtube','tiktok']});
+    assert.deepEqual((await call('start',{youtube:consent})).requested,['youtube']);
+    assert.deepEqual(google.map(step=>step[0]),['channels','liveStreams','liveBroadcasts','liveBroadcasts/bind']);
+    assert.deepEqual(google[1][2].cdn,{frameRate:'variable',resolution:'variable',ingestionType:'rtmp'});
+    assert.equal(google[2][2].status.privacyStatus,'private');
+    assert.equal(google[2][2].status.selfDeclaredMadeForKids,false);
+    assert.equal(google[2][2].contentDetails.enableAutoStop,true);
+    await call('stop');
+    failure='TEST_YOUTUBE_AUTO';
+    assert.equal((await call('start',{youtube:consent})).status,502);
+    assert.deepEqual(google.slice(-2).map(step=>step.slice(0,2)),[['liveBroadcasts','DELETE'],['liveStreams','DELETE']]);
     console.log('PASS: three-mode preferences, grants, validated server destinations, independent outputs, partial failures, lease exclusion and website-only transition.');
   } finally { await sql.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
