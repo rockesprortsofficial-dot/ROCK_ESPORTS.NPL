@@ -32,7 +32,7 @@ const path = require('node:path');
       window.actions=[];
       let connected=false;
       const state='mock-signed-state';
-      window.RockMultistream.mount({
+      window.RockMultistream.mountFacebookAccount({
         anchor:document.getElementById('anchor'), active:()=>true, readSession:async()=>null,
         api:async (action,body)=>{
           window.actions.push({action,body});
@@ -47,20 +47,19 @@ const path = require('node:path');
             connected=true;
             return {connected};
           }
-          return {selected:[],configured:{facebook:connected},facebookLoginReady:true,facebookConnected:connected};
+          if (action !== 'multistream-facebook-status') throw Error('Multistream was unexpectedly used');
+          return {facebookLoginReady:true,facebookConnected:connected};
         }
       });
     },origin);
 
-    await page.getByText('ROCK Multistream',{exact:true}).click();
-    const start=page.getByRole('button',{name:'Start Facebook',exact:true});
     const connect=page.getByRole('button',{name:'Connect Facebook',exact:true});
     const status=page.getByRole('status');
     await connect.waitFor({state:'visible'});
-    assert.ok(await start.isDisabled());
+    assert.ok(await connect.isEnabled());
     await connect.click();
     await status.filter({hasText:'Facebook Page authorized.'}).waitFor({timeout:8000}).catch(async error=>{ console.log('preview:',await status.textContent(),await page.evaluate(()=>window.actions),context.pages().map(tab=>tab.url())); throw error; });
-    assert.ok(await start.isEnabled());
+    assert.ok(await connect.isEnabled());
 
     nextCode=null;
     await connect.click();
@@ -68,7 +67,7 @@ const path = require('node:path');
     const requests=await page.evaluate(()=>window.actions);
     assert.deepEqual(requests.filter(entry=>entry.action==='multistream-facebook-complete').map(entry=>entry.body),
       [{state:'mock-signed-state',code:'demo-code'}]);
-    assert.ok(await start.isEnabled());
-    console.log('PASS: Owner Facebook popup returns authorization to ROCK, enables Facebook, and preserves connection when reconnection is cancelled.');
+    assert.ok(await connect.isEnabled());
+    console.log('PASS: Standalone Facebook panel authorizes an Owner Page without requiring Multistream and preserves the link when reconnection is cancelled.');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

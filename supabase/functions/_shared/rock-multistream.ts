@@ -6,7 +6,7 @@ export function multistreamEnabled(env: (name: string) => string | undefined) {
 }
 
 export const multistreamActions = ['multistream-settings', 'multistream-save', 'multistream-status',
-  'multistream-start', 'multistream-stop', 'multistream-facebook-login', 'multistream-facebook-complete'];
+  'multistream-start', 'multistream-stop', 'multistream-facebook-login', 'multistream-facebook-complete', 'multistream-facebook-status'];
 
 const platforms = ['tiktok', 'facebook', 'youtube'] as const;
 type Platform = typeof platforms[number];
@@ -103,7 +103,6 @@ export async function multistream(options: RelayOptions) {
       return reply({connected:true});
     } catch { return reply({error:'Facebook authorization failed. Verify the Page permission and reconnect.'},409); }
   }
-  if (!multistreamEnabled(env)) return reply({error: 'ROCK relay is awaiting server activation.'}, 503);
   const preferences = () => db.from('rock_multistream_preferences');
   const destinations = Object.fromEntries(platforms.map(p => [p, configuredDestination(
     env('ROCK_' + mode.toUpperCase() + '_' + p.toUpperCase() + '_RTMP_URL') ||
@@ -117,6 +116,10 @@ export async function multistream(options: RelayOptions) {
       if(saved.data?.sealed_token){pageToken=await openFacebookToken(login,ownerId,saved.data.sealed_token);facebookConnected=true;}
     }catch { /* Reconnect after an app secret rotation. */ }
   }
+  if (action === 'multistream-facebook-status') {
+    return reply({facebookLoginReady:!!login, facebookConnected});
+  }
+  if (!multistreamEnabled(env)) return reply({error:'ROCK relay is awaiting server activation.'},503);
   const facebookPage = /^\d+$/.test(pageId) && pageToken ? {id: pageId, token: pageToken} : null;
   const youtube = action === 'multistream-start' ? youtubeConsent(body.youtube) : null;
   const available = (p: Platform) => !!destinations[p] || (p === 'facebook' && !!facebookPage) || (p === 'youtube' && !!youtube);

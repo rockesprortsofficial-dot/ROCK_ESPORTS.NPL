@@ -165,13 +165,15 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
     env.ROCK_FACEBOOK_APP_ID='123';
     env.ROCK_FACEBOOK_APP_SECRET='sandbox-app-secret';
     env.ROCK_FACEBOOK_REDIRECT_URL='https://rock-staging.test/facebook-connect-callback.html';
+    env.ROCK_MULTISTREAM_ENABLED='false';
     const login=await call('facebook-login');
     assert.equal(new URL(login.url).hostname,'www.facebook.com');
     assert.equal(new URL(login.url).searchParams.get('state'),login.state);
     assert.equal((await call('facebook-complete',{state:login.state+'x',code:'fake-code'})).status,409);
     assert.equal((await call('facebook-complete',{state:login.state,code:'fake-code'},'tournament')).status,409);
     assert.equal((await call('facebook-complete',{state:login.state,code:'fake-code'})).connected,true);
-    assert.equal((await call('settings',{},'watchparty')).facebookConnected,true);
+    assert.equal((await call('facebook-status',{},'watchparty')).facebookConnected,true);
+    env.ROCK_MULTISTREAM_ENABLED='true';
     const connection=(await sql.query('select sealed_token from rock_multistream_facebook')).rows[0];
     assert.ok(connection.sealed_token);
     assert.doesNotMatch(connection.sealed_token,/TEST_PAGE_TOKEN/);
