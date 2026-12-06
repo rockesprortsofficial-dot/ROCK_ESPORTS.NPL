@@ -10,8 +10,10 @@ class Rooms{async listRooms(names){return names.map(name=>({name}));}async creat
 class Egress{async startRoomCompositeEgress(room,out){egresses.push({room,out});return {egressId:'EGRESS1'};}async stopEgress(id){stopped.push(id);}}
 class StreamOutput{constructor(options){Object.assign(this,options);}}
 let source=fs.readFileSync('supabase/functions/rock-broadcast-studio/index.ts','utf8').replace(/^import .*;\r?\n/gm,'');source=stripTypeScriptTypes(source);
-new Function('Deno','createClient','AccessToken','RoomServiceClient','EgressClient','StreamOutput','StreamProtocol',...Object.keys(policy),source)({env:{get:key=>env[key]},serve:fn=>handler=fn},createClient,AccessToken,Rooms,Egress,StreamOutput,{RTMP:0},...Object.values(policy));
+const {multistreamActions,multistreamEnabled,multistream}=require('../supabase/functions/_shared/rock-multistream.ts');
+new Function('Deno','createClient','AccessToken','RoomServiceClient','EgressClient','StreamOutput','StreamProtocol','multistreamActions','multistreamEnabled','multistream',...Object.keys(policy),source)({env:{get:key=>env[key]},serve:fn=>handler=fn},createClient,AccessToken,Rooms,Egress,StreamOutput,{RTMP:0},multistreamActions,multistreamEnabled,multistream,...Object.values(policy));
 const call=async(action,extra={},owner=false)=>{const response=await handler(new Request('https://test.invalid/studio',{method:'POST',headers:{'Content-Type':'application/json',...(owner?{Authorization:'Bearer owner'}:{})},body:JSON.stringify({action,...extra})}));return {status:response.status,body:await response.json()};};
+assert.equal((await call('multistream-settings')).status,403);
 assert.equal((await call('create')).status,403);const created=await call('create',{},true);assert.equal(created.status,201);const {id,password}=created.body;assert.notEqual(rows[0].invite_hash,password);
 assert.equal((await call('cohost-token',{id,password:'wrong'})).status,403);const cohost=await call('cohost-token',{id,password});assert.deepEqual(JSON.parse(cohost.body.token).grant.canPublishSources,[1,2]);
 assert.equal((await call('set-cohost-password',{id,password:'TourCup27'})).status,403);
