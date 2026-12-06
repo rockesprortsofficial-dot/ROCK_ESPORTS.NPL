@@ -53,9 +53,16 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
     assert.equal(configuredDestination('rtmps://live-api-s.facebook.com.example.org/rtmp/test','facebook'), '');
     const jobs = [];
     let videoReady = true, failure = '', blockStart, legacy = null;
+    const graph = [];
+    const request = async (url, options) => {
+      graph.push([url,JSON.parse(options.body)]);
+      assert.equal(options.headers.Authorization,'Bearer TEST_PAGE_TOKEN');
+      return Response.json(url.endsWith('/live_videos')
+        ? {id:'67890',secure_stream_url:'rtmps://live-api-s.facebook.com:443/rtmp/TEST_FACEBOOK_AUTO'} : {success:true});
+    };
     const call = async (action, body={}, mode='gameplay') => {
       const reply = (data, status=200) => Response.json(data, {status});
-      const response = await multistream({db:{from}, action:'multistream-'+action, body, mode, reply,
+      const response = await multistream({db:{from}, action:'multistream-'+action, body, mode, reply, request,
         id:'e01e9e5a-9ffa-48fb-832a-e8eeadcd907d',ownerId:'317e2421-652c-4842-b4ec-e38d1470e506',env:key=>env[key],
         ready: async()=>videoReady, list:async()=>jobs, quality:async()=>({width:1080,height:1920}),legacyId:async()=>legacy,
         start:async url=>{
@@ -120,6 +127,18 @@ const {multistream, configuredDestination} = require('../supabase/functions/_sha
     await call('save',{platforms:['tiktok']});
     assert.equal((await call('start')).status,409);
     assert.equal(jobs.filter(job=>job.status===1).length,0);
+    delete env.ROCK_GAMEPLAY_FACEBOOK_RTMP_URL;
+    env.ROCK_FACEBOOK_PAGE_ID='12345';
+    env.ROCK_FACEBOOK_PAGE_ACCESS_TOKEN='TEST_PAGE_TOKEN';
+    await call('save',{platforms:['facebook']});
+    failure='TEST_FACEBOOK_AUTO';
+    assert.equal((await call('start')).status,502);
+    assert.deepEqual(graph.at(-1),['https://graph.facebook.com/v27.0/67890',{end_live_video:true}]);
+    failure='';
+    assert.deepEqual((await call('start')).requested,['facebook']);
+    assert.equal(graph.at(-1)[0],'https://graph.facebook.com/v27.0/12345/live_videos');
+    assert.equal(graph.at(-1)[1].stop_on_delete_stream,true);
+    await call('stop');
     console.log('PASS: three-mode preferences, grants, validated server destinations, independent outputs, partial failures, lease exclusion and website-only transition.');
   } finally { await sql.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

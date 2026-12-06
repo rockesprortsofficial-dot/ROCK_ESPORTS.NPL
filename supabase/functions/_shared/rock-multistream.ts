@@ -43,6 +43,35 @@ export async function withMultistreamLease(db: any, id: string, action: () => Pr
   finally { await table().delete().eq('session_id', id).eq('token', token); }
 }
 
+type FacebookPage = {id: string; token: string};
+
+async function facebookGraph(path: string, token: string, body: unknown, request: typeof fetch) {
+  const response = await request('https://graph.facebook.com/v27.0/' + path, {
+    method: 'POST', headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+    body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(8000)
+  });
+  const data = await response.json();
+  if (!response.ok || data.error) throw Error('Facebook LIVE permission or connection failed.');
+  return data;
+}
+
+async function startFacebookPage(page: FacebookPage, mode: string, start: (url: string) => Promise<unknown>, request: typeof fetch) {
+  const titles: Record<string, string> = {tournament: 'Tournament', gameplay: 'Gameplay', watchparty: 'Member Watch Party'};
+  const title = titles[mode] || 'LIVE';
+  const video = await facebookGraph(page.id + '/live_videos', page.token, {
+    status: 'LIVE_NOW', title: 'ROCK ESPORTS · ' + title, stop_on_delete_stream: true
+  }, request);
+  const videoId = typeof video.id === 'string' && /^\d+$/.test(video.id) ? video.id : '';
+  try {
+    const destination = configuredDestination(typeof video.secure_stream_url === 'string' ? video.secure_stream_url : '', 'facebook');
+    if (!videoId || !destination) throw Error('Facebook did not return a valid secure ingest.');
+    await start(destination);
+  } catch (error) {
+    if (videoId) await facebookGraph(videoId, page.token, {end_live_video: true}, request).catch(() => {});
+    throw error;
+  }
+}
+
 type RelayOptions = {
   db: any; ownerId: string; mode: string; action: string; body: any; id?: string;
   ready?: () => Promise<boolean>;
@@ -53,16 +82,21 @@ type RelayOptions = {
   quality?: () => Promise<{width: number; height: number} | null>;
   env: (name: string) => string | undefined;
   reply: (value: unknown, status?: number) => Response;
+  request?: typeof fetch;
 };
 
 export async function multistream(options: RelayOptions) {
-  const {db, ownerId, mode, action, body, id, ready, list, start, stop, env, reply, legacyId, quality} = options;
+  const {db, ownerId, mode, action, body, id, ready, list, start, stop, env, reply, legacyId, quality, request = fetch} = options;
   if (!multistreamEnabled(env)) return reply({error: 'ROCK relay is awaiting server activation.'}, 503);
   const preferences = () => db.from('rock_multistream_preferences');
   const destinations = Object.fromEntries(platforms.map(p => [p, configuredDestination(
     env('ROCK_' + mode.toUpperCase() + '_' + p.toUpperCase() + '_RTMP_URL') ||
     env('BROADCAST_' + p.toUpperCase() + '_RTMP_URL') || '', p)])) as Record<Platform, string>;
-  const configured = Object.fromEntries(platforms.map(p => [p, !!destinations[p]]));
+  const pageId = env('ROCK_FACEBOOK_PAGE_ID') || '';
+  const pageToken = env('ROCK_FACEBOOK_PAGE_ACCESS_TOKEN') || '';
+  const facebookPage = /^\d+$/.test(pageId) && pageToken ? {id: pageId, token: pageToken} : null;
+  const available = (p: Platform) => !!destinations[p] || (p === 'facebook' && !!facebookPage);
+  const configured = Object.fromEntries(platforms.map(p => [p, available(p)]));
   try {
     if (action === 'multistream-save') {
       const selected = body.platforms;
@@ -111,8 +145,8 @@ export async function multistream(options: RelayOptions) {
       if (targets.some(p => !selected.includes(p))) return reply({error: 'Save this platform as enabled first.'}, 409);
       if (!await ready()) return reply({error: 'Start the website broadcast first.'}, 409);
       if (legacy) return reply({error: 'Stop the existing platform relay before starting these outputs.'}, 409);
-      const configuredTargets = targets.filter(p => destinations[p]);
-      const skipped = targets.filter(p => !destinations[p]);
+      const configuredTargets = targets.filter(available);
+      const skipped = targets.filter(p => !available(p));
       if (targets.length && !configuredTargets.length) {
         return reply({error: 'Configure an authorized RTMP destination for at least one selected platform.'}, 409);
       }
@@ -123,7 +157,8 @@ export async function multistream(options: RelayOptions) {
       }
       if (!targets.length) return reply({websiteOnly: true});
       const pending = configuredTargets.filter(p => !jobs.some(job => platformFor(job) === p));
-      const results = await Promise.allSettled(pending.map(p => start(destinations[p])));
+      const results = await Promise.allSettled(pending.map(p =>
+        p === 'facebook' && facebookPage ? startFacebookPage(facebookPage, mode, start, request) : start(destinations[p])));
       const failed = pending.filter((_, i) => results[i].status === 'rejected');
       if (failed.length) return reply({error: 'Could not start: ' + failed.join(', ') + '. Check relay capacity and platform permissions.'}, 502);
       return reply({requested: configuredTargets, skipped});
