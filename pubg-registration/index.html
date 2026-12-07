@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PUBG MOBILE Tournament Registration Nepal | ROCK ESPORTS</title>
+  <meta name="description" content="Check PUBG MOBILE tournament registration in Nepal with ROCK ESPORTS. Find TDM and Classic event details, registration status, and the official signup form.">
+  <link rel="canonical" href="https://rockesprortsofficial-dot.github.io/ROCK_ESPORTS.NPL/pubg-registration/">
+  <link rel="icon" href="../assets/icons/rock-192.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #071321; color: #eef7ff; font: 1rem/1.6 system-ui, sans-serif; }
+    main { width: min(46rem, 91%); margin: clamp(2rem, 10vh, 6rem) auto; }
+    .brand { display: inline-flex; align-items: center; gap: .8rem; color: inherit; font-weight: 700; }
+    .brand img { border-radius: 50%; }
+    h1 { font-size: clamp(2rem, 6vw, 3.6rem); line-height: 1.08; }
+    section { border: 1px solid #31516c; border-radius: 1rem; background: #0d2136; padding: clamp(1rem, 4vw, 2rem); }
+    #registration-status { color: #94deff; font-weight: 700; }
+    .button { display: inline-block; padding: .65rem .95rem; border-radius: .5rem; color: #061321; background: #79d1ff; font-weight: 750; text-decoration: none; }
+    a:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="brand" href="../"><img src="../assets/icons/rock-192.png" width="46" height="46" alt="">ROCK ESPORTS</a>
+    <h1>PUBG MOBILE Tournament Registration in Nepal</h1>
+    <p>Check registration for ROCK ESPORTS TDM and Classic tournaments and open the official signup form.</p>
+    <section aria-label="Registration status">
+      <div aria-live="polite">
+        <div id="registration-status">Check the official form for current registration status.</div>
+        <p id="event-details"></p>
+      </div>
+      <a class="button" id="registration-link" href="../?app=1#registration">View official registration</a>
+    </section>
+  </main>
+  <script>
+const label = document.getElementById('registration-status');
+const details = document.getElementById('event-details');
+const link = document.getElementById('registration-link');
+const fallback = 'Check the official form for current registration status.';
+let timer;
+let loading = false;
+
+async function refreshRegistration() {
+  if (document.hidden || loading) return;
+  clearTimeout(timer);
+  loading = true;
+  let delay = 60000;
+  try {
+    const response = await fetch("https://pokdcjqvyjddbixqaktj.supabase.co/rest/v1/rock_esports_tournament_settings?id=eq.1&select=is_open,active_types,event_title,event_date,registration_opens_at,registration_closes_at", {
+      cache: 'no-store',
+      headers: { apikey: "sb_publishable_jK4Pnt8Ou9lZOmQ2AEB60w_YFytJcbp" }
+    });
+    if (!response.ok) throw new Error('Status unavailable');
+    const [event] = await response.json();
+    if (!event) throw new Error('Settings unavailable');
+
+    const now = Date.now();
+    const opens = Date.parse(event.registration_opens_at);
+    const closes = Date.parse(event.registration_closes_at);
+    const formats = ['TDM', 'CLASSIC'].filter(format => event.active_types?.includes(format));
+    const enabled = event.is_open === true && formats.length > 0 && !(closes <= now);
+    const scheduled = enabled && opens > now;
+    const open = enabled && !scheduled;
+    const openingTime = scheduled ? 'Opens ' + new Intl.DateTimeFormat('en-GB', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kathmandu'
+    }).format(opens) + ' (Nepal time)' : '';
+    label.textContent = open ? 'Registration open · दर्ता खुला छ'
+      : scheduled ? 'Registration scheduled · दर्ताको समय तोकिएको छ'
+      : 'Registration closed · दर्ता बन्द छ';
+    details.textContent = enabled
+      ? [event.event_title, formats.join(' / '), event.event_date, openingTime].filter(Boolean).join(' · ')
+      : '';
+    link.textContent = open ? 'REGISTER HERE' : 'View official registration';
+    const nextBoundary = Math.min(...[opens, closes].filter(time => time > now));
+    delay = Math.max(250, Math.min(60000, nextBoundary - now + 250));
+  } catch {
+    label.textContent = fallback;
+    details.textContent = '';
+    link.textContent = 'View official registration';
+  } finally {
+    loading = false;
+    timer = setTimeout(refreshRegistration, delay);
+  }
+}
+
+document.addEventListener('visibilitychange', refreshRegistration);
+refreshRegistration();
+</script>
+</body>
+</html>
