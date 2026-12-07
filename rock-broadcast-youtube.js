@@ -2,6 +2,7 @@
 'use strict';
 const clientId='429933819916-qkauvpunvkskgs1sq1v9mpagqd9sabhe.apps.googleusercontent.com';
 const scope='https://www.googleapis.com/auth/youtube.force-ssl';
+const controls=new Set();
 let token=null, expires=0, channel=null, identityScript=null, running=null, busy=false;
 
 function loadIdentity(){
@@ -81,6 +82,8 @@ function mount(after, options){
  after.after(box);
  const query=s=>box.querySelector(s),status=query('p'),link=query('a'),title=query('input');
  const connectButton=query('[data-connect]');
+ box.addEventListener('input',()=>window.dispatchEvent(new Event('rock-youtube-connection')));
+ box.addEventListener('change',()=>window.dispatchEvent(new Event('rock-youtube-connection')));
  const perform=async task=>{
   if(busy)return;
   busy=true;
@@ -88,6 +91,7 @@ function mount(after, options){
   finally{busy=false;}
  };
  const context=()=>options.context();
+ controls.add({box,options,read:()=>({title:title.value.trim(),privacy:query('[data-privacy]').value,kids:query('[data-kids]').value})});
  function showLink(id){link.href='https://www.youtube.com/watch?v='+encodeURIComponent(id);link.hidden=false;}
  if(channel)status.textContent='Connected channel: '+channel.snippet.title;
  connectButton.onclick=()=>perform(async()=>{
@@ -100,6 +104,7 @@ function mount(after, options){
   }
   const selected=await connect();
   status.textContent='Connected channel: '+selected.snippet.title;
+  window.dispatchEvent(new Event('rock-youtube-connection'));
  });
  query('[data-start]').onclick=()=>perform(async()=>{
   if(!options.isOwner()||!channel)throw Error('Sign in as Owner and connect YouTube first.');
@@ -130,6 +135,22 @@ function mount(after, options){
   status.textContent='Video relay stopped. YouTube may take about a minute to end the event.';
  });
 }
-window.RockYouTubeBroadcast={mount,clear(){token=null;channel=null;expires=0;},release(context){if(running?.context===context)running=null;}};
+function multistreamControls(mode){
+ for(const entry of controls){
+  if(!entry.box.isConnected){controls.delete(entry);continue;}
+  if(entry.options.context()===mode&&entry.options.isOwner())return entry;
+ }
+}
+function multistreamConsent(mode){
+ const entry=multistreamControls(mode);
+ if(!entry||!channel||!token||Date.now()>=expires)return null;
+ const fields=entry.read();
+ if(!fields.title||!fields.kids)return null;
+ return {token,channelId:channel.id,title:fields.title,privacy:fields.privacy,madeForKids:fields.kids==='yes'};
+}
+window.RockYouTubeBroadcast={mount,multistreamConsent,focusControls(mode){
+ const entry=multistreamControls(mode);
+ if(entry){entry.box.scrollIntoView({block:'center'});entry.box.querySelector('[data-connect]').focus();}
+},clear(){token=null;channel=null;expires=0;},release(context){if(running?.context===context)running=null;}};
 if(typeof sb!=='undefined')sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')window.RockYouTubeBroadcast.clear();});
 })();

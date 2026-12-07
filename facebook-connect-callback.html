@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>ROCK ESPORTS Facebook connection</title>
+<p id="status">Completing Facebook authorization…</p>
+<script>
+'use strict';
+const params = new URLSearchParams(location.search);
+history.replaceState(null, '', location.pathname);
+if (window.opener && params.has('state')) {
+  window.opener.postMessage({type:'rock-facebook-return',state:params.get('state'),code:params.get('code')},location.origin);
+  document.getElementById('status').textContent='Return to ROCK Multistream.';
+} else {
+  document.getElementById('status').textContent='Open Connect Facebook from ROCK Multistream again.';
+}
+</script>
+</html>

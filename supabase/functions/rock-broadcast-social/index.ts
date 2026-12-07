@@ -3,19 +3,28 @@ import {createClient} from 'npm:@supabase/supabase-js@2.95.0';
 import {AccessToken,TokenVerifier,RoomServiceClient,EgressClient,StreamOutput,StreamProtocol} from 'npm:livekit-server-sdk@2.13.3';
 import {modes,actions,grant,digest,publicStatus,gameplayInviteHash,sealYoutubeSettings,openYoutubeSettings,platformStatus} from './policy.ts';
 import {streamDestination} from './destinations.ts';
+import {multistream, multistreamActions, multistreamEnabled, withMultistreamLease} from '../_shared/rock-multistream.ts';
+import {roomRelay} from '../_shared/rock-relay.ts';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Cache-Control':'no-store'};
 const reply=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers:{...cors,'Content-Type':'application/json'}});
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:cors});if(req.method!=='POST')return reply({error:'POST only'},405);
  try{
  const text=await req.text();if(text.length>8192)return reply({error:'Request too large'},413);
- const b=JSON.parse(text),action=String(b.action||''),mode=String(b.mode||'');if(!actions.includes(action)||!modes.includes(mode))return reply({error:'Invalid action or mode'},400);
- const url=Deno.env.get('SUPABASE_URL')||'',service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',anon=Deno.env.get('SUPABASE_ANON_KEY')||'',lk=Deno.env.get('LIVEKIT_URL')||'',key=Deno.env.get('LIVEKIT_API_KEY')||'',secret=Deno.env.get('LIVEKIT_API_SECRET')||'';
- if(!url||!service||!anon||!lk||!key||!secret)return reply({error:'Broadcast call service is not configured'},503);
- const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}}),endpoint=lk.replace(/^wss:/,'https:').replace(/^ws:/,'http:'),rooms=new RoomServiceClient(endpoint,key,secret),egress=new EgressClient(endpoint,key,secret);
+ const b=JSON.parse(text),action=String(b.action||''),mode=String(b.mode||'');if((!actions.includes(action)&&!multistreamActions.includes(action))||!modes.includes(mode))return reply({error:'Invalid action or mode'},400);
+ const url=Deno.env.get('SUPABASE_URL')||'',service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',anon=Deno.env.get('SUPABASE_ANON_KEY')||'',lk=Deno.env.get('ROCK_BROADCAST_LIVEKIT_URL')||Deno.env.get('LIVEKIT_URL')||'',key=Deno.env.get('LIVEKIT_API_KEY')||'',secret=Deno.env.get('LIVEKIT_API_SECRET')||'';
+ const customMedia=!!Deno.env.get('ROCK_BROADCAST_LIVEKIT_URL');
+ const mediaKey=customMedia?Deno.env.get('ROCK_BROADCAST_LIVEKIT_API_KEY'):key;
+ const mediaSecret=customMedia?Deno.env.get('ROCK_BROADCAST_LIVEKIT_API_SECRET'):secret;
+ if(!url||!service||!anon)return reply({error:'Broadcast call service is not configured'},503);
+ const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const capacity=mode==='watchparty'?21:Math.min(500,Math.max(2,Number(Deno.env.get('BROADCAST_SOCIAL_MAX_PARTICIPANTS'))||100));
  const checked=async(q:any)=>{const r=await q;if(r.error)throw Error('DATABASE');return r.data;};
  const owner=async()=>{const jwt=(req.headers.get('Authorization')||'').replace(/^Bearer\s+/i,'');if(!jwt)throw Error('OWNER');const scoped=createClient(url,anon,{global:{headers:{Authorization:'Bearer '+jwt}},auth:{persistSession:false}});const {data,error}=await scoped.auth.getUser(jwt);if(error||!data.user||(await scoped.rpc('rock_broadcast_is_owner')).data!==true)throw Error('OWNER');return data.user.id;};
+ const relayRequest={db,mode,action,body:b,env:(name:string)=>Deno.env.get(name),reply};
+ if(action.startsWith('multistream-facebook-'))return multistream({...relayRequest,ownerId:await owner()});
+ if(!lk||!key||!secret||!mediaKey||!mediaSecret)return reply({error:'Broadcast call service is not configured'},503);
+ const endpoint=lk.replace(/^wss:/,'https:').replace(/^ws:/,'http:'),rooms=new RoomServiceClient(endpoint,mediaKey,mediaSecret),egress=new EgressClient(endpoint,mediaKey,mediaSecret);
  const latest=()=>checked(db.from('rock_broadcast_social_sessions').select('*').eq('mode',mode).eq('ended',false).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(1).maybeSingle());
  if(action==='status'){
   const row=await latest(),status=publicStatus(row);
@@ -53,6 +62,8 @@ Deno.serve(async req=>{
   const id=crypto.randomUUID(),password=supplied||Array.from(crypto.getRandomValues(new Uint8Array(24))).map(x=>x.toString(16).padStart(2,'0')).join('');
   await checked(db.from('rock_broadcast_social_sessions').insert({id,mode,owner_id:ownerId,invite_hash:mode==='gameplay'||supplied?await gameplayInviteHash(secret,id,password):await digest(id+':'+password),...(mode==='watchparty'&&supplied?{watchparty_password_required:true}:{})}));return reply({id,mode,password,capacity},201);
  }
+ const relayEnabled=()=>multistreamEnabled(name=>Deno.env.get(name));
+ if(action==='multistream-settings'||action==='multistream-save')return multistream({...relayRequest,ownerId:await owner()});
  let id=String(b.id||'');if(!id&&['member-token','watchparty-token','viewer-token'].includes(action))id=(await latest())?.id||'';
  if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:'Owner must start this mode first'},404);
  const row=await checked(db.from('rock_broadcast_social_sessions').select('*').eq('id',id).eq('mode',mode).maybeSingle());
@@ -76,7 +87,7 @@ Deno.serve(async req=>{
  }
  const callRoom=grant('owner',id).room,outRoom=grant('output',id).room;
  const activeMember=async(memberId:string)=>checked(db.from('rock_meeting_members').select('id,real_name,is_active').eq('id',memberId).eq('team_slug','rock-esports').eq('is_active',true).maybeSingle());
- const token=async(role:string,identity:string,name:string,metadata:Record<string,boolean>={})=>{const t=new AccessToken(key,secret,{identity,name,ttl:'60s',metadata:JSON.stringify({rock_social:true,role,session:id,...metadata})});t.addGrant(grant(role,id));const ticket=new AccessToken(key,secret,{identity,name,ttl:'6h',metadata:JSON.stringify({rock_social:true,role,session:id,...metadata,purpose:'heartbeat'})});ticket.addGrant({room:grant('owner',id).room,roomJoin:false,canPublish:false,canSubscribe:false});return {id,mode,token:await t.toJwt(),renew_token:await ticket.toJwt(),server_url:lk,identity,role,name,capacity};};
+ const token=async(role:string,identity:string,name:string,metadata:Record<string,boolean>={})=>{const t=new AccessToken(mediaKey,mediaSecret,{identity,name,ttl:'60s',metadata:JSON.stringify({rock_social:true,role,session:id,...metadata})});t.addGrant(grant(role,id));const ticket=new AccessToken(mediaKey,mediaSecret,{identity,name,ttl:'6h',metadata:JSON.stringify({rock_social:true,role,session:id,...metadata,purpose:'heartbeat'})});ticket.addGrant({room:grant('owner',id).room,roomJoin:false,canPublish:false,canSubscribe:false});return {id,mode,token:await t.toJwt(),renew_token:await ticket.toJwt(),server_url:lk,identity,role,name,capacity};};
  if(action==='viewer-token'){
   if(!row.live)return reply({error:'Website broadcast has not started'},409);
   const p=await rooms.listParticipants(outRoom).catch(()=>[]);if(!p.some(x=>x.identity==='output'&&x.tracks.some(t=>t.type===1)))return reply({error:'Broadcaster is reconnecting'},409);
@@ -134,24 +145,55 @@ Deno.serve(async req=>{
   const display=String(b.display_name||member?.real_name?.split(' ')[0]||'CO-HOST').replace(/[<>\u0000-\u001f]/g,'').slice(0,40);
   const result=await token(action==='cohost-token'?'cohost':'member',identity,display);
   // Membership identity is signed separately from the display name and co-host room identity.
-  if(member){const t=new AccessToken(key,secret,{identity,name:display,ttl:'60s',metadata:JSON.stringify({rock_social:true,role:result.role,session:id,member_id:member.id})});t.addGrant(grant(result.role,id));result.token=await t.toJwt();const ticket=new AccessToken(key,secret,{identity,name:display,ttl:'6h',metadata:JSON.stringify({rock_social:true,role:result.role,session:id,member_id:member.id,device_session_id:deviceSession,purpose:'heartbeat'})});ticket.addGrant({room:callRoom,roomJoin:false,canPublish:false,canSubscribe:false});result.renew_token=await ticket.toJwt();}
+  if(member){const t=new AccessToken(mediaKey,mediaSecret,{identity,name:display,ttl:'60s',metadata:JSON.stringify({rock_social:true,role:result.role,session:id,member_id:member.id})});t.addGrant(grant(result.role,id));result.token=await t.toJwt();const ticket=new AccessToken(mediaKey,mediaSecret,{identity,name:display,ttl:'6h',metadata:JSON.stringify({rock_social:true,role:result.role,session:id,member_id:member.id,device_session_id:deviceSession,purpose:'heartbeat'})});ticket.addGrant({room:callRoom,roomJoin:false,canPublish:false,canSubscribe:false});result.renew_token=await ticket.toJwt();}
   return reply(result);
  }
+ const relay=()=>roomRelay(rooms,egress,outRoom,async()=>{
+  const result=await db.from('rock_broadcast_social_sessions').select('live,ended').eq('id',id).maybeSingle();
+  if(result.error)throw Error('Database unavailable');
+  return !!result.data?.live&&!result.data.ended;
+ });
  if(action==='leave'){
-  try{const c=await new TokenVerifier(key,secret).verify(String(b.call_token||'')),meta=JSON.parse(String(c.metadata||'{}'));if(meta.rock_social!==true||meta.purpose!=='heartbeat'||meta.session!==id||c.video?.roomJoin!==false||c.video?.room!==callRoom||!['member','cohost','owner'].includes(meta.role))return reply({error:'Call access required'},403);
-   if(meta.role==='owner'){await checked(db.from('rock_broadcast_social_sessions').update({live:false}).eq('id',id));if(row.egress_id)await egress.stopEgress(row.egress_id);if((await rooms.listRooms([outRoom])).length)await rooms.deleteRoom(outRoom);await checked(db.from('rock_broadcast_social_sessions').update({egress_id:null,egress_state:'idle'}).eq('id',id));}
+  try{const c=await new TokenVerifier(mediaKey,mediaSecret).verify(String(b.call_token||'')),meta=JSON.parse(String(c.metadata||'{}'));if(meta.rock_social!==true||meta.purpose!=='heartbeat'||meta.session!==id||c.video?.roomJoin!==false||c.video?.room!==callRoom||!['member','cohost','owner'].includes(meta.role))return reply({error:'Call access required'},403);
+   if(meta.role==='owner'){
+    const leaveOwner=async()=>{
+     const current=relayEnabled()?await checked(db.from('rock_broadcast_social_sessions').select('egress_id').eq('id',id).maybeSingle()):row;
+     await checked(db.from('rock_broadcast_social_sessions').update({live:false}).eq('id',id));
+     if(relayEnabled())await relay().stopAll(current?.egress_id);
+     if(current?.egress_id)await egress.stopEgress(current.egress_id);
+     if((await rooms.listRooms([outRoom])).length)await rooms.deleteRoom(outRoom);
+     await checked(db.from('rock_broadcast_social_sessions').update({egress_id:null,egress_state:'idle'}).eq('id',id));
+     await rooms.removeParticipant(callRoom,String(c.sub)).catch(()=>{});
+     return reply({ok:true});
+    };
+    return relayEnabled()?await withMultistreamLease(db,id,leaveOwner,reply):await leaveOwner();
+   }
    try{await rooms.removeParticipant(callRoom,String(c.sub));}catch(_){}return reply({ok:true});
   }catch(_){return reply({error:'Could not confirm call/output cleanup'},403);}
  }
  if(action==='heartbeat'){
-  try{const c=await new TokenVerifier(key,secret).verify(String(b.call_token||'')),meta=JSON.parse(String(c.metadata||'{}'));
+  try{const c=await new TokenVerifier(mediaKey,mediaSecret).verify(String(b.call_token||'')),meta=JSON.parse(String(c.metadata||'{}'));
    if(meta.rock_social!==true||meta.purpose!=='heartbeat'||c.video?.roomJoin!==false||meta.session!==id||c.video?.room!==callRoom||!['member','cohost','owner'].includes(meta.role)||row.blocked.includes(String(c.sub)))throw Error();
    if(meta.role!=='owner'&&mode==='watchparty'&&meta.password_join!==true&&(!meta.member_id||!await activeMember(meta.member_id)))throw Error();
    if(meta.device_session_id&&!(await checked(db.rpc('rock_member_session_valid',{p_id:meta.device_session_id,p_member:meta.member_id}))))throw Error();await rooms.getParticipant(callRoom,String(c.sub));
-   const renewed=new AccessToken(key,secret,{identity:String(c.sub),name:String(c.name||'Member'),ttl:'60s',metadata:String(c.metadata)});renewed.addGrant(grant(meta.role,id));return reply({token:await renewed.toJwt(),join_open:row.join_open});
+   const renewed=new AccessToken(mediaKey,mediaSecret,{identity:String(c.sub),name:String(c.name||'Member'),ttl:'60s',metadata:String(c.metadata)});renewed.addGrant(grant(meta.role,id));return reply({token:await renewed.toJwt(),join_open:row.join_open});
   }catch(_){return reply({error:'Call membership expired or revoked; sign in again'},403);}
  }
  const ownerId=await owner();if(ownerId!==row.owner_id)return reply({error:'Owner access required'},403);
+ if(action.startsWith('multistream-'))return multistream({...relayRequest,ownerId,id,legacyId:async()=>{
+  const latest=await db.from('rock_broadcast_social_sessions').select('egress_id').eq('id',id).maybeSingle();
+  if(latest.error)throw Error('Database unavailable');
+  return latest.data?.egress_id||null;
+ },...(relayEnabled()?relay():{})});
+ const handleOwnerAction=async()=>{
+ if(relayEnabled()&&['pause','stop','simulcast','stop-simulcast','live'].includes(action)){
+  const latest=await db.from('rock_broadcast_social_sessions').select('live,ended,egress_id').eq('id',id).maybeSingle();
+  if(latest.error)throw Error('Database unavailable');
+  if(!latest.data||latest.data.ended)return reply({error:'Broadcast has ended'},404);
+  Object.assign(row,latest.data);
+ }
+
+
  if(action==='watchparty-comment-host'){
   if(mode!=='watchparty')return reply({error:'Watch Party only'},404);
   const identity=String(b.identity||'');
@@ -190,14 +232,24 @@ Deno.serve(async req=>{
  if(action==='pause'||action==='stop'||action==='stop-simulcast'){
   // Mark website output unavailable before stopping any transport.
   if(action!=='stop-simulcast')await checked(db.from('rock_broadcast_social_sessions').update({live:false,egress_state:'stopping',...(action==='stop'?{join_open:false}:{})}).eq('id',id));
-  let failed=false;if(row.egress_id)try{await egress.stopEgress(row.egress_id);}catch(_){try{const entry=(await egress.listEgress(outRoom)).find(item=>item.egressId===row.egress_id);failed=!entry||![3,4,5,6].includes(entry.status);}catch(_){failed=true;}}
+  let failed=false;if(relayEnabled()&&action!=='stop-simulcast')try{await relay().stopAll(row.egress_id);}catch(_){failed=true;}
+  if(row.egress_id)try{await egress.stopEgress(row.egress_id);}catch(_){try{const entry=(await egress.listEgress(outRoom)).find(item=>item.egressId===row.egress_id);failed=!entry||![3,4,5,6].includes(entry.status);}catch(_){failed=true;}}
   if(action!=='stop-simulcast')for(const name of action==='stop'?[callRoom,outRoom]:[outRoom])try{if((await rooms.listRooms([name])).length)await rooms.deleteRoom(name);}catch(_){failed=true;}
   if(failed)return reply({error:'Could not confirm every stream stopped. Retry Stop.'},502);
   await checked(db.from('rock_broadcast_social_sessions').update({egress_id:null,egress_state:'idle',...(action==='stop'?{ended:true}:{})}).eq('id',id));return reply({ok:true});
  }
  if(action==='simulcast'){
+    if(relayEnabled()&&(await relay().list()).some((job:any)=>job.status<3&&job.egressId!==row.egress_id))
+      return reply({error:'Stop ROCK multistream outputs before using the legacy platform controls.'},409);
   const selected=Array.isArray(b.platforms)?[...new Set<string>(b.platforms)]:[];if(!selected.length||selected.some(p=>!['youtube','tiktok'].includes(p)))return reply({error:'Select YouTube/TikTok'},400);
-  const youtubeOnly=b.youtube_only===true&&selected.length===1&&selected[0]==='youtube'&&!!b.destinations?.youtube;
+  if(relayEnabled()){
+      const prefs=await db.from('rock_multistream_preferences').select('platforms').eq('owner_id',ownerId)
+        .eq('mode',mode).maybeSingle();
+      if(prefs.error)throw Error('Database unavailable');
+      if(selected.some((platform:string)=>!prefs.data?.platforms.includes(platform)))
+        return reply({error:'Enable and save these platforms in ROCK Multistream first.'},409);
+    }
+    const youtubeOnly=b.youtube_only===true&&selected.length===1&&selected[0]==='youtube'&&!!b.destinations?.youtube;
   if(!row.live&&!youtubeOnly)return reply({error:'Start website output first'},409);
   if(youtubeOnly){
    const participants=await rooms.listParticipants(outRoom);
@@ -225,5 +277,9 @@ Deno.serve(async req=>{
   catch(_){await db.from('rock_broadcast_social_sessions').update({egress_state:'idle'}).eq('id',id).eq('egress_state','starting');return reply({error:'Platform streaming failed; check permissions and egress availability'},502);}
  }
  return reply({error:'Unknown action'},400);
+ };
+ if(relayEnabled()&&['pause','stop','simulcast','stop-simulcast','live'].includes(action))
+   return await withMultistreamLease(db,id,handleOwnerAction,reply);
+ return await handleOwnerAction();
  }catch(e){return reply({error:e instanceof Error&&e.message==='OWNER'?'Owner access required':'Broadcast call service unavailable'},e instanceof Error&&e.message==='OWNER'?403:500);}
 });
