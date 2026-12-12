@@ -30,9 +30,10 @@ const drawView=document.createElement('select');
 drawView.id='wowDrawView';
 drawView.innerHTML='<option value="">TDM / Existing draws</option>';
 for(const n of [2,3,4]){
- stage.add(new Option('WOW '+n+'v'+n,'wow'+n));
- drawView.add(new Option('WOW '+n+'v'+n,String(n)));
+ if(!Array.from(stage.options).some(option=>option.value==='wow'+n))stage.add(new Option('WOW '+n+' vs '+n,'wow'+n));
+ drawView.add(new Option('WOW '+n+' vs '+n,String(n)));
 }
+stage.parentElement.hidden=false;
 const viewLabel=document.createElement('label');
 viewLabel.className='field';
 viewLabel.textContent='Draw to watch ';
@@ -42,7 +43,7 @@ const namesField=el('drawPlayerNames').closest('.field'), profilesField=el('live
 const rosterNote=document.createElement('p');
 rosterNote.className='hint';
 rosterNote.hidden=true;
-rosterNote.innerHTML='WOW uses the saved teams and logos from <a href="#wow-tournament">WOW GROUP DIVISION</a>. Leave the schedule blank to open chits manually.';
+rosterNote.innerHTML='WOW मा 2 vs 2, 3 vs 3 वा 4 vs 4 अनुसार <a href="#wow-tournament">WOW GROUP DIVISION</a> मा SAVE गरेका टोली, खेलाडी र लोगो प्रयोग हुन्छन्। चिट्ठा manually खोल्न schedule खाली राख्नुहोस्।';
 namesField.after(rosterNote);
 const publicRound=el('publicDrawRound'), publicStatus=el('publicDrawStatus'), publicCards=el('publicDrawCards'), publicMatches=el('publicDrawMatches'), publicPeople=el('publicDrawParticipants');
 const adminStatus=el('adminDrawStatus'), adminPreview=el('adminDrawPreview'), adminLog=el('adminDrawLog');
@@ -71,7 +72,10 @@ function renderSharedDraw(){
    const group=assignments.get(t.id);
    return `<div class="draw-card wow-shared-chit ${group?'revealed':'pending'}">${image(t.logo,'Team logo')}<div class="letter">${group?esc(group):'?'}</div><div class="draw-name">${esc(t.name)}</div><div class="hint">${group?'REVEALED':'SEALED CHITTHA'}</div></div>`;
   }).join('')||'<div class="draw-card pending">No WOW teams published.</div>';
+  const tdmHost=el('nt-public-live');
+  if(tdmHost){tdmHost.hidden=!!publicViewMode;for(const child of board.children)if(child!==tdmHost)child.hidden=!publicViewMode;}
   if(publicViewMode){
+   for(const element of [publicCards,publicMatches,publicPeople])element.hidden=false;
    publicRound.textContent=publicViewMode+'v'+publicViewMode+' · WOW GROUP DRAW';
    publicStatus.textContent=publicViewMode===mode?progress:'Loading WOW draw…';
    publicCards.innerHTML=publicViewMode===mode?cards:'';
@@ -81,7 +85,7 @@ function renderSharedDraw(){
   if(adminMode()){
    adminStatus.textContent=drawMessage||(editing?'Save or cancel your WOW team edits first.':adminMode()===mode?progress:'Loading WOW draw…');
    adminPreview.innerHTML=adminMode()===mode?cards:'';
-   adminLog.textContent=title+' · Saved teams from WOW GROUP DIVISION.';
+   adminLog.textContent=title+' · '+count+' saved teams · '+count*mode+' players from WOW GROUP DIVISION.';
   }
  }finally{
   for(const target of watched)legacyChanges.observe(target,{childList:true,subtree:true,characterData:true});
