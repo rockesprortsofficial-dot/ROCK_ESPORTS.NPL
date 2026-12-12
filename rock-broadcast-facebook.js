@@ -40,7 +40,7 @@
     panel.className='lb-panel';
     panel.innerHTML='<legend>Facebook Live · Owner</legend><button type="button" disabled>Connect Facebook</button> <button type="button" disabled title="Facebook LIVE relay is not yet enabled">Start Facebook LIVE</button><p class="lb-note">Sign in with a Facebook account that manages the configured ROCK Page. LIVE permission and relay activation are separate.</p><p role="status">Checking Facebook setup…</p>';
     anchor.after(panel);
-    const button=panel.querySelector('button'),status=panel.querySelector('p');
+    const button=panel.querySelector('button'),status=panel.querySelector('[role="status"]');
     const isCurrent=()=>panel.isConnected&&active();
     let cancel;
     const load=async()=>{
