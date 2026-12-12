@@ -1,10 +1,16 @@
-const ROCK_APP_CACHE='rock-esports-pwa-shell-v1';
+const ROCK_APP_CACHE='rock-esports-pwa-shell-v2';
+const ROCK_MEDIA_CACHE='rock-esports-startup-media-v1';
 const ROCK_APP_SHELL=['offline.html','manifest.webmanifest','assets/icons/rock-192.png','assets/icons/rock-512.png','assets/icons/rock-180.png','assets/icons/rock-maskable-512.png'];
 self.addEventListener('install',event=>{event.waitUntil((async()=>{try{const cache=await caches.open(ROCK_APP_CACHE);await cache.addAll(ROCK_APP_SHELL.map(file=>new URL(file,self.registration.scope).href));}catch(_){}await self.skipWaiting();})());});
 self.addEventListener('activate',event=>{event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('rock-esports-pwa-shell-')&&key!==ROCK_APP_CACHE)await caches.delete(key);await self.clients.claim();})());});
 self.addEventListener('fetch', (event) => {
   const requested=new URL(event.request.url);const shell=new Set(ROCK_APP_SHELL.map(file=>new URL(file,self.registration.scope).href));const clean=new URL(requested);clean.search='';
   if(event.request.method==='GET'&&shell.has(clean.href)){event.respondWith(fetch(event.request).catch(async()=>await caches.match(clean.href)||Response.error()));return;}
+  // The extracted artwork is content-addressed and public; never cache backend or user media.
+  const mediaBase=new URL('assets/startup-media/',self.registration.scope);
+  if(event.request.method==='GET'&&requested.origin===mediaBase.origin&&requested.pathname.startsWith(mediaBase.pathname)&&/^[a-f0-9]{20}\.(jpeg|png|webp)$/.test(requested.pathname.slice(mediaBase.pathname.length))&&!requested.search){
+    event.respondWith((async()=>{const cache=await caches.open(ROCK_MEDIA_CACHE);const hit=await cache.match(event.request);if(hit)return hit;const response=await fetch(event.request);if(response.ok)try{await cache.put(event.request,response.clone())}catch(_){}return response;})());return;
+  }
   if (event.request.mode !== 'navigate' || requested.origin !== self.location.origin) return;
   event.respondWith((async () => {
     try {
