@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ne">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>ROCK Local Broadcast Connection Test</title>
+<style>
+  :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#080e1a;color:#edf7ff}
+  main{max-width:760px;margin:60px auto;padding:24px;border:1px solid #1ba7e8;border-radius:12px}
+  button,a{display:inline-block;color:white;padding:12px 18px;margin:6px 6px 6px 0;border:1px solid #1ba7e8;border-radius:6px;background:#10283c;font:inherit}
+  button:disabled{opacity:.5} p{line-height:1.65} #status{color:#80defa;min-height:3em} canvas{display:none}
+</style>
+<main>
+  <h1>ROCK LIVE — स्थानीय सर्भर परीक्षण</h1>
+  <p>Owner मात्र। यो पृष्ठले ल्यापटपमा चलिरहेको ROCK Connector सँग जडान जाँच्छ र कृत्रिम भिडियो/अडियो पठाउँछ। कुनै सार्वजनिक LIVE सुरु हुँदैन।</p>
+  <p>ब्राउजरले स्थानीय नेटवर्कको अनुमति मागेमा Allow छान्नुहोस्।</p>
+  <button id="check" type="button">Connect ROCK server</button>
+  <button id="stop" type="button" disabled>Stop Local Test</button>
+  <a href="./#live-broadcast">ROCK Owner login</a>
+  <p id="status" role="status" aria-live="polite">परीक्षण सुरु गर्न Connect थिच्नुहोस्।</p>
+  <canvas width="640" height="360"></canvas>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.24.1/dist/livekit-client.umd.min.js"></script>
+<script>/* Owner-only local relay transport. Never sends media to Supabase. */
+(() => {
+  'use strict';
+  const endpoint = 'http://127.0.0.1:17881';
+
+  class RockLocalRelay {
+    constructor(sdk) {
+      this.sdk = sdk;
+      this.room = null;
+      this.clones = [];
+      this.starting = false;
+      this.generation = 0;
+    }
+
+    async health() {
+      const response = await fetch(endpoint + '/health', {cache:'no-store', signal:AbortSignal.timeout(6000)});
+      if (!response.ok) throw Error('ROCK local connector unavailable.');
+      return (await response.json()).ready === true;
+    }
+
+    async start({mode, ownerAccessToken, video, audio}) {
+      if (this.starting || this.room) throw Error('ROCK local output is already connected.');
+      if (video?.kind !== 'video' || audio?.kind !== 'audio' || video.readyState !== 'live' || audio.readyState !== 'live') {
+        throw Error('Connect the composed video and mixed audio first.');
+      }
+      this.starting = true;
+      const generation = ++this.generation;
+      let room;
+      try {
+        const response = await fetch(endpoint + '/session', {
+          method:'POST', cache:'no-store', signal:AbortSignal.timeout(15000),
+          headers:{Authorization:'Bearer '+ownerAccessToken,'Content-Type':'application/json'},
+          body:JSON.stringify({mode})
+        });
+        if (!response.ok) throw Error('ROCK local connector requires verified Owner access.');
+        const grant = await response.json();
+        if (grant.server_url !== 'ws://127.0.0.1:17880' || !grant.token) throw Error('Invalid local relay grant.');
+        if (generation !== this.generation) throw Error('Local output cancelled.');
+        room = new this.sdk.Room({dynacast:true});
+        this.room = room;
+        await room.connect(grant.server_url,grant.token,{autoSubscribe:false});
+        if (generation !== this.generation) throw Error('Local output cancelled.');
+        const composed = video.clone();
+        const mixed = audio.clone();
+        this.clones.push(composed,mixed);
+        await room.localParticipant.publishTrack(composed,{source:this.sdk.Track.Source.ScreenShare,name:'broadcast-composite',simulcast:false,videoEncoding:{maxBitrate:2500000,maxFramerate:30}});
+        await room.localParticipant.publishTrack(mixed,{source:this.sdk.Track.Source.ScreenShareAudio,name:'broadcast-mix',audioPreset:{maxBitrate:128000},dtx:false,forceStereo:true});
+        if (generation !== this.generation) throw Error('Local output cancelled.');
+        return {room:grant.room,connected:true};
+      } catch (error) {
+        if (this.room === room) await this.stop();
+        else await room?.disconnect();
+        throw error;
+      } finally {
+        this.starting = false;
+      }
+    }
+
+    async stop() {
+      this.generation++;
+      const room = this.room;
+      this.room = null;
+      try { await room?.disconnect(); }
+      finally {
+        this.clones.forEach(track=>track.stop());
+        this.clones = [];
+      }
+    }
+  }
+
+  window.RockLocalRelay = RockLocalRelay;
+})();
+</script>
+<script>
+'use strict';
+const check=document.getElementById('check'), stop=document.getElementById('stop'),status=document.getElementById('status');
+let relay, context, oscillator, video, audio, frame, deadline;
+const client=window.supabase.createClient('https://pokdcjqvyjddbixqaktj.supabase.co', 'sb_publishable_jK4Pnt8Ou9lZOmQ2AEB60w_YFytJcbp');
+async function cleanup(){
+  clearInterval(frame); clearTimeout(deadline); stop.disabled=true;
+  const oldRelay=relay, oldContext=context, oldVideo=video, oldAudio=audio, oldOscillator=oscillator;
+  relay=null;context=null;video=null;audio=null;oscillator=null;
+  if(oldOscillator){try{oldOscillator.stop();}catch{}}
+  try{await oldRelay?.stop();}finally{
+    oldVideo?.stop();oldAudio?.stop();
+    if(oldContext&&oldContext.state!=='closed')await oldContext.close().catch(()=>{});
+    check.disabled=false;
+  }
+}
+check.onclick=async()=>{
+  check.disabled=true;
+  try{
+    relay=new RockLocalRelay(window.LivekitClient);
+    status.textContent='ROCK स्थानीय सर्भर जाँच हुँदैछ…';
+    if(!await relay.health())throw Error('ROCK इन्जिन चालु छैन।');
+    status.textContent='ROCK Connector उपलब्ध छ। Owner लगइन जाँच हुँदैछ…';
+    const {data:{session}}=await client.auth.getSession();
+    if(!session)throw Error('ROCK Owner login गरेर यो पृष्ठ फेरि खोल्नुहोस्।');
+    const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+    let i=0;frame=setInterval(()=>{ctx.fillStyle=i++%2?'#0d4685':'#172536';ctx.fillRect(0,0,640,360);ctx.fillStyle='#fff';ctx.font='36px sans-serif';ctx.fillText('ROCK LOCAL TEST',100,180);},100);
+    video=canvas.captureStream(10).getVideoTracks()[0];
+    context=new AudioContext();await context.resume();oscillator=context.createOscillator();oscillator.frequency.value=440;
+    const gain=context.createGain(), dst=context.createMediaStreamDestination();gain.gain.value=.08;oscillator.connect(gain).connect(dst);oscillator.start();audio=dst.stream.getAudioTracks()[0];
+    await relay.start({mode:'tournament',ownerAccessToken:session.access_token,video,audio});
+    status.textContent='CONNECTED — Owner verified. परीक्षण भिडियो र अडियो स्थानीय LiveKit मा प्रकाशित भयो।';
+    stop.disabled=false;
+    deadline=setTimeout(async()=>{await cleanup();status.textContent='PASS — 20-second local connection test completed and stopped.';},20000);
+  }catch(error){await cleanup();status.textContent='परीक्षण रोकियो। '+(error?.message==='Failed to fetch'?'स्थानीय Connector चालु र ब्राउजरको Local network access अनुमति छ कि जाँच्नुहोस्।':error.message);}
+};
+stop.onclick=async()=>{await cleanup();status.textContent='STOPPED — स्थानीय परीक्षण बन्द भयो।';};
+window.addEventListener('pagehide',()=>{relay?.stop();video?.stop();audio?.stop();});
+</script>
+</html>
