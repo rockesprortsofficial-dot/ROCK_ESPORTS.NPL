@@ -194,7 +194,10 @@ async function handleClick(e){const b=e.target.closest('button');if(!b||busy)ret
 root.addEventListener('click',handleClick);
 wowAdmin.addEventListener('click',handleClick);
 sb.auth.onAuthStateChange(()=>setTimeout(()=>auth().catch(e=>status(e.message)),0));
-auth().catch(()=>{});load();setInterval(()=>{if(!document.hidden)load();},3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});
+function wowVisible(){if(document.hidden)return false;const hash=location.hash;const overlay=el('adminOverlay');const active=overlay?.classList.contains('open')&&(el('tournamentEdit')?.classList.contains('active')||(el('liveDrawAdmin')?.classList.contains('active')&&!!adminMode()));return hash==='#wow-tournament'||(hash==='#live-draw'&&!!publicViewMode)||!!active;}
+function refreshVisibleWow(){if(wowVisible())load();}
+auth().catch(()=>{});load();setInterval(refreshVisibleWow,3000);document.addEventListener('visibilitychange',refreshVisibleWow);window.addEventListener('hashchange',refreshVisibleWow);
+const wowVisibilityObserver=new MutationObserver(refreshVisibleWow);for(const element of [el('adminOverlay'),el('tournamentEdit'),el('liveDrawAdmin')])if(element)wowVisibilityObserver.observe(element,{attributes:true,attributeFilter:['class']});
 })();
 
 
