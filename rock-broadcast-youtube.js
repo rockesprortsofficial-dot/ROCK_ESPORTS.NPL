@@ -79,7 +79,7 @@ function mount(after, options){
  box.className='lb-panel';
  box.innerHTML='<legend>YouTube Live · Owner</legend><button type="button" data-connect>Connect YouTube</button><p class="lb-note">Sign in / switch Google account. Select your eligible YouTube channel; the stream destination is obtained automatically. ROCK LIVE SERVER must be READY. No manual stream key is needed.</p> <label>Title <input maxlength="100" required></label> <label>Visibility <select data-privacy><option value="private">Private</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></label> <label>Made for kids? <select data-kids><option value="">Choose</option><option value="no">No</option><option value="yes">Yes</option></select></label> <button type="button" data-start>Start on YouTube</button> <button type="button" data-status>Check YouTube</button> <button type="button" data-stop>Stop YouTube</button> <a target="_blank" rel="noopener noreferrer" hidden>Open on YouTube</a><p role="status"></p>';
  after.after(box);
- const query=s=>box.querySelector(s),status=query('p'),link=query('a'),title=query('input');
+ const query=s=>box.querySelector(s),status=query('[role="status"]'),link=query('a'),title=query('input');
  const connectButton=query('[data-connect]');
  const perform=async task=>{
   if(busy)return;
