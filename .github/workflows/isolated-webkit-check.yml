@@ -1,0 +1,47 @@
+name: Isolated WebKit startup smoke test
+on:
+  push:
+    branches: ['test/webkit-check-2026-12-12']
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install isolated browser test runtime
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rock-test" playwright
+          "$RUNNER_TEMP/rock-test/node_modules/.bin/playwright" install webkit
+      - name: Test local site without production network access
+        run: |
+          python3 -m http.server 8127 --bind 127.0.0.1 >/tmp/rock-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          export NODE_PATH="$RUNNER_TEMP/rock-test/node_modules"
+          node <<'JS'
+          const {webkit,devices}=require('playwright');
+          const assert=require('node:assert/strict');
+          const mock="window.supabase={createClient:()=>{let q; q=new Proxy({}, {get:(_,k)=>k==='then'?(a,b)=>Promise.resolve({data:[],error:null,count:0}).then(a,b):()=>q}); return {from:()=>q,rpc:()=>q,auth:{getSession:async()=>({data:{session:null}}),getUser:async()=>({data:{user:null}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){},storage:{from:()=>q}}}}";
+          (async()=>{
+            const browser=await webkit.launch();
+            try{
+              for(const [label,opts] of [['Desktop WebKit',{viewport:{width:1366,height:768}}],['iPhone WebKit',devices['iPhone 11 Pro Max']]]){
+                const context=await browser.newContext({...opts,serviceWorkers:'block'});
+                const page=await context.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.message));
+                await page.route('**/*',r=>{const u=r.request().url();if(u.startsWith('http://127.0.0.1:8127/'))return r.continue();if(u.includes('supabase-js@2'))return r.fulfill({body:mock,contentType:'application/javascript'});return r.abort()});
+                await page.goto('http://127.0.0.1:8127/?owner=1',{waitUntil:'domcontentloaded'});
+                await page.waitForSelector('#loginOverlay.open');
+                assert.equal(await page.locator('#adminNavButton').count(),1);
+                await page.evaluate(()=>closeLogin());
+                for(const id of ['home','registration','live-draw','group-division','tdm-group-division','meeting','connect','jersey-preview','notifications'])assert.equal(await page.locator('#'+id).count(),1,id);
+                assert.equal(await page.locator('.nav-inner a[href^="#"]').count()>10,true);
+                await page.waitForTimeout(1000);
+                assert.deepEqual(errors,[]);
+                console.log(label+': passed (offline backend mock, no production writes)');
+                await context.close();
+              }
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
