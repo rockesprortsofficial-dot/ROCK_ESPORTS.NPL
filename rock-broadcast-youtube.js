@@ -77,9 +77,9 @@ async function start({context,title,privacy,madeForKids,fps,startOutput,relay,st
 function mount(after, options){
  const box=document.createElement('fieldset');
  box.className='lb-panel';
- box.innerHTML='<legend>YouTube Live · Owner</legend><button type="button" data-connect>Connect YouTube</button> <label>Title <input maxlength="100" required></label> <label>Visibility <select data-privacy><option value="private">Private</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></label> <label>Made for kids? <select data-kids><option value="">Choose</option><option value="no">No</option><option value="yes">Yes</option></select></label> <button type="button" data-start>Start on YouTube</button> <button type="button" data-status>Check YouTube</button> <button type="button" data-stop>Stop YouTube</button> <a target="_blank" rel="noopener noreferrer" hidden>Open on YouTube</a><p role="status"></p>';
+ box.innerHTML='<legend>YouTube Live · Owner</legend><button type="button" data-connect>Connect YouTube</button><p class="lb-note">Sign in / switch Google account. Select your eligible YouTube channel; the stream destination is obtained automatically. ROCK LIVE SERVER must be READY. No manual stream key is needed.</p> <label>Title <input maxlength="100" required></label> <label>Visibility <select data-privacy><option value="private">Private</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></label> <label>Made for kids? <select data-kids><option value="">Choose</option><option value="no">No</option><option value="yes">Yes</option></select></label> <button type="button" data-start>Start on YouTube</button> <button type="button" data-status>Check YouTube</button> <button type="button" data-stop>Stop YouTube</button> <a target="_blank" rel="noopener noreferrer" hidden>Open on YouTube</a><p role="status"></p>';
  after.after(box);
- const query=s=>box.querySelector(s),status=query('p'),link=query('a'),title=query('input');
+ const query=s=>box.querySelector(s),status=query('[role="status"]'),link=query('a'),title=query('input');
  const connectButton=query('[data-connect]');
  const perform=async task=>{
   if(busy)return;
@@ -107,19 +107,20 @@ function mount(after, options){
   if(!name||!kids)throw Error('Enter the live title and choose whether it is made for kids.');
   const mode=context();
   await options.checkOutput();
-  if(!confirm('Start '+privacy+' streaming on '+channel.snippet.title+'?'))return;
+  if(!confirm('Start '+privacy+' streaming on '+channel.snippet.title+' using the ROCK local server?'))return;
   const sameMode=()=>{if(!options.isOwner()||context()!==mode)throw Error('Return to the original broadcast mode.');};
   const active=await start({...options,context:mode,title:name,privacy,madeForKids:kids==='yes',fps:options.fps(),
    startOutput:()=>{sameMode();return options.startOutput();},
    relay:destination=>{sameMode();return options.relay(destination);}
   });
   showLink(active.id);
-  status.textContent='Video relay started. Use Check YouTube to confirm when the channel is live.';
+  status.textContent='ROCK local relay requested. Use Check YouTube to confirm when the channel is actually live.';
  });
  query('[data-status]').onclick=()=>perform(async()=>{
   if(!options.isOwner()||!running||running.context!==context())throw Error('No tracked YouTube broadcast in this mode.');
   const result=await youtube('liveBroadcasts',{part:'status',id:running.id});
-  status.textContent='YouTube status: '+(result.items?.[0]?.status?.lifeCycleStatus||'unavailable');
+  const local=await options.relayStatus?.();
+  status.textContent='YouTube status: '+(result.items?.[0]?.status?.lifeCycleStatus||'unavailable')+' · ROCK relay: '+(local?.state||'unavailable');
   showLink(running.id);
  });
  query('[data-stop]').onclick=()=>perform(async()=>{

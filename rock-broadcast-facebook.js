@@ -38,9 +38,9 @@
   function mountFacebookAccount({anchor,api,active}) {
     const panel=document.createElement('fieldset');
     panel.className='lb-panel';
-    panel.innerHTML='<legend>Facebook Live · Owner</legend><button type="button" disabled>Connect Facebook</button> <p role="status">Checking Facebook setup…</p>';
+    panel.innerHTML='<legend>Facebook Live · Owner</legend><button type="button" disabled>Connect Facebook</button> <button type="button" disabled title="Facebook LIVE relay is not yet enabled">Start Facebook LIVE</button><p class="lb-note">Sign in with a Facebook account that manages the configured ROCK Page. LIVE permission and relay activation are separate.</p><p role="status">Checking Facebook setup…</p>';
     anchor.after(panel);
-    const button=panel.querySelector('button'),status=panel.querySelector('p');
+    const button=panel.querySelector('button'),status=panel.querySelector('[role="status"]');
     const isCurrent=()=>panel.isConnected&&active();
     let cancel;
     const load=async()=>{
@@ -50,8 +50,8 @@
         const details=await api('multistream-facebook-status');
         if(!isCurrent())return;
         button.disabled=!details.facebookLoginReady;
-        status.textContent=details.facebookConnected?'Facebook Page authorized.':
-          details.facebookLoginReady?'Connect the Page you manage.':'Facebook Login is awaiting Meta app configuration.';
+        status.textContent=details.facebookConnected?'Facebook Page authorized · LIVE relay not yet enabled.':
+          details.facebookLoginReady?'Sign in to the configured Page you manage.':'Facebook Login is awaiting Meta app configuration.';
       }catch(error){if(isCurrent())status.textContent=/unknown action|invalid action or mode/i.test(error.message)?'Facebook Login is awaiting server activation.':error.message;}
     };
     button.onclick=async()=>{
