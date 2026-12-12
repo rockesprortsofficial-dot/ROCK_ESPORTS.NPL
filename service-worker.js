@@ -64,6 +64,18 @@ self.addEventListener('push',event=>{
   ));
   return;
  }
+  const ownerRegistration=payload?.data;
+  if(ownerRegistration?.audience==='owner-registration'){
+    const registrationId=ownerRegistration.registration_id;
+    if(!validConnectId(registrationId))return;
+    event.waitUntil(self.registration.showNotification(String(payload.title||'ROCK ESPORTS · New registration').slice(0,120),{
+      body:String(payload.body||'New registration. Open the Owner dashboard.').slice(0,240),
+      icon:new URL('assets/icons/rock-192.png',self.registration.scope).href,
+      tag:'rock-owner-registration-'+registrationId,
+      data:{audience:'owner-registration',section:'registration'}
+    }));
+    return;
+  }
  const allowed=new Set(['home','about','management','members','statements','contact','tournament','registration','group-division','tdm-group-division','live-draw','connect','jersey-preview','meeting','rock-meeting-room','notifications']);
  const audience=payload?.data?.audience==='members'?'members':'public';const section=audience==='members'?'rock-meeting-room':allowed.has(payload?.data?.section)?payload.data.section:'notifications';
  const isCall=audience==='members'&&payload?.data?.kind==='call'&&/^[0-9a-f-]{36}$/i.test(payload?.data?.call_id||'');const expired=isCall&&Date.parse(payload.data.expires_at)<=Date.now();
@@ -73,6 +85,13 @@ self.addEventListener('push',event=>{
 });
 const validConnectId=id=>typeof id==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 self.addEventListener('notificationclick',event=>{
+ const owner=event.notification.data;
+ if(owner?.audience==='owner-registration'){
+   event.notification.close();
+   const destination=new URL('./',self.registration.scope);destination.hash='registration';
+   event.waitUntil((async()=>{const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const client of windows){const current=new URL(client.url);if(current.origin===destination.origin&&(current.pathname===destination.pathname||current.pathname===destination.pathname+'index.html')){await client.focus();client.postMessage({type:'ROCK_NOTICE_OPEN',section:'registration'});return;}}return self.clients.openWindow(destination.href);})());
+   return;
+ }
  const connect=event.notification.data;
  if(connect?.audience==='connect'){
   event.notification.close();
