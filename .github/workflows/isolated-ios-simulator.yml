@@ -1,0 +1,66 @@
+name: Isolated iPhone Safari simulator smoke test
+on:
+  push:
+    branches: ['test/webkit-check-2026-12-12']
+permissions:
+  contents: read
+jobs:
+  ios-safari:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot native iPhone simulator
+        run: |
+          xcrun simctl list devices available -j > /tmp/rock-ios-devices.json
+          python3 - <<'PY'
+          import json, os
+          devices=json.load(open('/tmp/rock-ios-devices.json'))['devices']
+          phones=[d for k,ds in devices.items() if 'iOS' in k for d in ds if d.get('isAvailable') and d['name'].startswith('iPhone')]
+          if not phones: raise SystemExit('No available iPhone simulator')
+          phone=phones[-1]
+          print('Testing '+phone['name'])
+          with open(os.environ['GITHUB_ENV'],'a') as out:out.write('ROCK_IOS_UDID='+phone['udid']+'\n')
+          PY
+          id=$(grep '^ROCK_IOS_UDID=' "$GITHUB_ENV" | tail -1 | cut -d= -f2)
+          xcrun simctl boot "$id" || true
+          xcrun simctl bootstatus "$id" -b
+      - name: Serve candidate without external network; open Safari and verify DOM
+        run: |
+          cat >/tmp/rock-ios-test.py <<'PY'
+          from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+          from pathlib import Path
+          import re,json
+          mock="window.supabase={createClient:()=>{let q;q=new Proxy({}, {get:(_,k)=>k==='then'?(a,b)=>Promise.resolve({data:[],error:null,count:0}).then(a,b):()=>q});return {from:()=>q,rpc:()=>q,auth:{getSession:async()=>({data:{session:null}}),getUser:async()=>({data:{user:null}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){},storage:{from:()=>q}}}}"
+          report="<script>window.__rockTestErrors=[];window.addEventListener('error',e=>{if(e.message)window.__rockTestErrors.push(e.message)})</script>"
+          check="<script>window.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{const ids=['home','registration','live-draw','group-division','tdm-group-division','meeting','connect','jersey-preview','notifications'];fetch('/__report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ua:navigator.userAgent,allSections:ids.every(id=>!!document.getElementById(id)),nav:document.querySelectorAll('.nav-inner a').length,ownerLogin:!!document.querySelector('#loginOverlay.open'),errors:window.__rockTestErrors})})},1800))</script>"
+          class H(SimpleHTTPRequestHandler):
+           def end_headers(self):
+            self.send_header('Content-Security-Policy',"default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; frame-src 'self';")
+            super().end_headers()
+           def do_GET(self):
+            if self.path.startswith('/?') or self.path=='/':
+             html=Path('index.html').read_text()
+             html=re.sub(r'<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>',lambda m:'<script>'+mock+'</script>',html,count=1)
+             html=html.replace('<head>','<head>'+report,1).replace('</body>',check+'</body>',1)
+             data=html.encode();self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
+            super().do_GET()
+           def do_POST(self):
+            if self.path!='/__report':self.send_error(403);return
+            data=self.rfile.read(int(self.headers['Content-Length']));Path('/tmp/rock-ios-result.json').write_bytes(data);self.send_response(200);self.end_headers()
+          ThreadingHTTPServer(('127.0.0.1',8128),H).serve_forever()
+          PY
+          python3 /tmp/rock-ios-test.py >/tmp/rock-ios-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          xcrun simctl openurl "$ROCK_IOS_UDID" 'http://127.0.0.1:8128/?owner=1'
+          for i in $(seq 1 90); do [ -f /tmp/rock-ios-result.json ] && break; sleep 2; done
+          if [ ! -f /tmp/rock-ios-result.json ]; then cat /tmp/rock-ios-server.log; exit 1; fi
+          python3 - <<'PY'
+          import json
+          result=json.load(open('/tmp/rock-ios-result.json'))
+          print(result)
+          assert 'iPhone' in result['ua'] and 'Safari' in result['ua'],result
+          assert result['allSections'] and result['nav']>10 and result['ownerLogin'],result
+          assert result['errors']==[],result
+          PY
