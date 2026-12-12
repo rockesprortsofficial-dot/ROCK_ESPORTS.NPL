@@ -220,6 +220,7 @@
   let authMode = "login", session = null, activeRoom = null, activeChannel = null, activeCall = null;
   let recorder = null, recorderStream = null, roomNames = new Map();
   let replyTo = null, pendingFile = null, previewUrl = null, sending = false, messageLoadVersion = 0;
+  let lastMessageFingerprint='';const connectSignedLinks=new Map();
   let roomsById = new Map(), peopleNames = new Map(), callChannel = null, callRecord = null, incomingCall = null, incomingTimer = null, ringTimer = null, soundContext = null;
   let roomPreviews = new Map(), roomFilter = "all", previewVersion = 0, previewTimer;
   const roomFilters = Array.from(app.querySelectorAll("[data-rc-filter]"));
@@ -330,6 +331,7 @@
     const previousUser = session?.user?.id;
     session = next;
     if (previousUser && previousUser === next?.user?.id) return;
+    lastMessageFingerprint='';connectSignedLinks.clear();dbbyteLinks.clear();
     $("rcAuth").hidden = !!next?.user;
     $("rcSignedIn").hidden = !next?.user;
     if (!next?.user) {
@@ -505,6 +507,7 @@
     const user = session?.user?.id;
     if (!room || !user) return;
     const generation = ++roomGeneration;
+    if(activeRoom?.id!==room.id)connectSignedLinks.clear();lastMessageFingerprint='';
     activeRoom = room; replyTo=null; say("rcReplyStatus", ""); clearAttachment();
     renderRooms();
     $("rockConnectApp").querySelector(".rc-layout").classList.toggle("rc-show-chat", showChat);
@@ -539,27 +542,39 @@
     await loadMessages();
   }
 
+  async function storageAttachmentLink(message,room,user){
+    const key=user+':'+room.id+':'+message.media_path,now=Date.now(),cached=connectSignedLinks.get(key);
+    if(cached&&cached.until>now)return cached.task;
+    if(connectSignedLinks.size>=150)connectSignedLinks.delete(connectSignedLinks.keys().next().value);
+    const task=client.storage.from("rock-connect-media").createSignedUrl(message.media_path,3600).then(r=>{if(r.error||!r.data?.signedUrl){connectSignedLinks.delete(key);return null;}return r.data.signedUrl;}).catch(()=>{connectSignedLinks.delete(key);return null;});
+    connectSignedLinks.set(key,{task,until:now+55*60000});return task;
+  }
   async function loadMessages() {
-    if (!activeRoom || !session?.user) return;
-    const room = activeRoom; const version=++messageLoadVersion;
+    if (!activeRoom || !session?.user || document.hidden || location.hash!=="#connect") return;
+    const room = activeRoom; const user=session.user.id,version=++messageLoadVersion;
     const { data, error } = await client.from("rock_connect_messages").select("id,room_id,sender_id,body,media_path,media_type,reply_to,created_at")
       .eq("room_id", room.id).order("created_at",{ascending:false}).limit(100);
     if (error) { say("rcRoomStatus", t("सन्देश खोल्न सकेन: ") + error.message); return; }
-    if(activeRoom?.id!==room.id || version!==messageLoadVersion || !session?.user)return;
+    if(activeRoom?.id!==room.id || version!==messageLoadVersion || session?.user?.id!==user || document.hidden || location.hash!=="#connect")return;
     const messages = (data || []).reverse(), host = $("rcMessages");
-    if (!messages.length) { const empty=document.createElement("div");empty.className="rc-message";empty.textContent=t("यो च्याट खाली छ। पहिलो सन्देश पठाउनुहोस्।");host.replaceChildren(empty); return; }
+    if (!messages.length) {lastMessageFingerprint=''; const empty=document.createElement("div");empty.className="rc-message";empty.textContent=t("यो च्याट खाली छ। पहिलो सन्देश पठाउनुहोस्।");host.replaceChildren(empty); return; }
     const ids = messages.map((m) => m.id);
     const [{data: reactions},{data: receipts},{data: profiles}] = await Promise.all([
       client.from("rock_connect_reactions").select("message_id,user_id,emoji").in("message_id",ids),
       client.from("rock_connect_receipts").select("message_id,user_id").in("message_id",ids),
       client.from("rock_connect_profiles").select("user_id,display_name").in("user_id",[...new Set(messages.map((m)=>m.sender_id))])
     ]);
+    if(activeRoom?.id!==room.id||version!==messageLoadVersion||session?.user?.id!==user||document.hidden||location.hash!=="#connect")return;
+    const sorted=items=>(items||[]).map(item=>JSON.stringify(item)).sort();
+    const fingerprint=JSON.stringify([room.id,user,connectLanguage,messages,sorted(reactions),sorted(receipts),sorted(profiles)]);
+    if(fingerprint!==lastMessageFingerprint||!host.childElementCount){
+    let incompleteMedia=false;
     const names = new Map((profiles||[]).map((p)=>[p.user_id,p.display_name]));
     const byId = new Map(messages.map((m)=>[m.id,m]));
-    host.replaceChildren();
+    lastMessageFingerprint='';host.replaceChildren();
     let day = "";
     for (const message of messages) {
-      if(activeRoom?.id!==room.id || version!==messageLoadVersion || !session?.user)return;
+      if(activeRoom?.id!==room.id || version!==messageLoadVersion || session?.user?.id!==user || document.hidden || location.hash!=="#connect")return;
       const messageDay = new Date(message.created_at).toDateString();
       if (messageDay !== day) {
         day = messageDay;
@@ -587,15 +602,22 @@
       if (message.reply_to && byId.has(message.reply_to)) { const quote=document.createElement("div"); quote.className="rc-status"; quote.textContent="↪ "+(byId.get(message.reply_to).body||"मिडिया सन्देश"); bubble.append(quote); }
       if (message.body) { const sticker=STICKERS.find(item=>message.body==="[ROCK_STICKER:v1:"+item.id+"]"); if(sticker)bubble.append(stickerNode(sticker)); else { const body=document.createElement("div"); body.className="body"; body.textContent=message.body; bubble.append(body); } }
       if (message.media_path) {
-        const signed=message.media_path.startsWith("dbbyte:")?{signedUrl:await dbbyteAttachmentLink(message)}:(await client.storage.from("rock-connect-media").createSignedUrl(message.media_path,3600)).data;
-        if (signed?.signedUrl) {
+        const signedUrl=message.media_path.startsWith("dbbyte:")?await dbbyteAttachmentLink(message):await storageAttachmentLink(message,room,user);
+        if (signedUrl) {
           const media=message.media_type==="video"?document.createElement("video"):message.media_type==="audio"?document.createElement("audio"):document.createElement("img");
-          if(activeRoom?.id!==room.id || version!==messageLoadVersion || !session?.user)return;
-          media.src=signed.signedUrl;
+          if(activeRoom?.id!==room.id || version!==messageLoadVersion || session?.user?.id!==user || document.hidden || location.hash!=="#connect")return;
           if (message.media_type==="image") { media.alt="साझा गरिएको फोटो"; media.loading="lazy"; }
-          else { media.controls=true; if (message.media_type==="video") media.playsInline=true; }
+          else { media.controls=true; media.preload="none"; if (message.media_type==="video") media.playsInline=true; }
+          media.addEventListener('error',async()=>{
+            if(!media.isConnected||activeRoom?.id!==room.id||session?.user?.id!==user||document.hidden||location.hash!=="#connect")return;
+            if(message.media_path.startsWith("dbbyte:"))dbbyteLinks.delete(user+":"+message.id);
+            else connectSignedLinks.delete(user+":"+room.id+":"+message.media_path);
+            const fresh=message.media_path.startsWith("dbbyte:")?await dbbyteAttachmentLink(message):await storageAttachmentLink(message,room,user);
+            if(fresh&&fresh!==signedUrl&&media.isConnected&&session?.user?.id===user&&activeRoom?.id===room.id)media.src=fresh;
+          },{once:true});
+          media.src=signedUrl;
           bubble.append(media);
-        }
+        }else incompleteMedia=true;
       }
       const actions=document.createElement("div"); actions.className="rc-actions";
       for (const emoji of ["👍","❤️","😂","🔥","🎮","🏆"]) {
@@ -620,8 +642,10 @@
       menu.append(summary,actions);
       card.append(menu); host.append(card);
     }
-    if(activeRoom?.id!==room.id || version!==messageLoadVersion || !session?.user)return;
+    if(activeRoom?.id!==room.id || version!==messageLoadVersion || session?.user?.id!==user || document.hidden || location.hash!=="#connect")return;
+    lastMessageFingerprint=incompleteMedia?'':fingerprint;
     host.scrollTop=host.scrollHeight;
+    }
     const chat = app.querySelector(".rc-chat");
     if (location.hash !== "#connect" || document.hidden || !chat.getClientRects().length) return;
     const received = new Set((receipts||[]).filter(receipt=>receipt.user_id===session.user.id).map(receipt=>receipt.message_id));
