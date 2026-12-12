@@ -27,7 +27,7 @@ self.addEventListener('fetch', (event) => {
       html = html.replace('rock-pwa.js?pwa=call-device-check-20261031b','rock-pwa.js?pwa=notice-read-v1');
       for (const file of ['meeting-room-chat.js', 'meeting-room-guest.js', 'rock-community-feed-v2.js', 'rock-connect.js', 'rock-meeting-100.js']) {
         if (!html.includes(file)) {
-          const scriptUrl = new URL(file === 'rock-community-feed-v2.js' ? file + '?media=global-nav-20261201' : file === 'rock-connect.js' ? file + '?connect=messenger-v4' : file === 'rock-meeting-100.js' ? file + '?meeting=20261029a' : file, self.registration.scope).href;
+          const scriptUrl = new URL(file === 'rock-community-feed-v2.js' ? file + '?media=global-nav-20261201' : file === 'rock-connect.js' ? file + '?connect=messenger-v5-lean' : file === 'rock-meeting-100.js' ? file + '?meeting=20261029a' : file, self.registration.scope).href;
           const script = '<script src="' + scriptUrl + '" defer><\/script>';
           html = insertBeforeBodyClose(html, script);
         }
