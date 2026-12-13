@@ -35,12 +35,25 @@ def wait(text,scroll=False):
             size=re.findall(r"(\d+)x(\d+)",cmd("shell","wm","size"))[-1];w,h=map(int,size)
             cmd("shell","input","swipe",str(w//2),str(int(h*.78)),str(w//2),str(int(h*.25)),"350")
         time.sleep(.5)
+    print("Visible labels:",[n.attrib.get("text") for n in dump().iter("node") if n.attrib.get("text")],flush=True)
     raise AssertionError("Missing text: "+text)
 cmd("install","-r","store-app/android/app/build/outputs/apk/debug/app-debug.apk")
 cmd("shell","pm","clear",PKG)
-cmd("shell","am","start","-n",PKG+"/.MainActivity")
-time.sleep(2)
-wait("ROCK ESPORTS")
+cmd("shell","input","keyevent","224")
+cmd("shell","wm","dismiss-keyguard")
+for attempt in range(3):
+    print(cmd("shell","am","start","-W","-n",PKG+"/.MainActivity"),flush=True)
+    time.sleep(6)
+    try:
+        wait("ROCK ESPORTS")
+        break
+    except AssertionError:
+        print(cmd("shell","dumpsys","activity","activities")[-2200:],flush=True)
+        print(cmd("shell","logcat","-d","-s","AndroidRuntime:E")[-3000:],flush=True)
+        if attempt==2: raise
+        cmd("shell","am","force-stop",PKG)
+        cmd("shell","input","keyevent","82")
+        time.sleep(3)
 screenshot("01-rock-home.png")
 tap("Add match",True)
 tap("Match name")
