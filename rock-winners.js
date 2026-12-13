@@ -49,6 +49,23 @@
     return Boolean(data.session && await request(sb.rpc('rock_winners_can_edit')));
   }
 
+  async function archiveApi(action, body = {}) {
+    const headers = {'Content-Type':'application/json',apikey:SUPABASE_KEY};
+    if(action!=='list'){const {data}=await sb.auth.getSession();if(!data.session)throw Error('Owner login required');headers.Authorization='Bearer '+data.session.access_token;}
+    const response=await fetch(SUPABASE_URL+'/functions/v1/rock-result-archive',{method:'POST',headers,body:JSON.stringify({action,...body})});
+    const result=await response.json();if(!response.ok)throw Error(result.error||'Permanent result unavailable');return result;
+  }
+  function archiveCard(post) {
+    const card=element('article','','nt-root');
+    const board=element('div','','nt-board');
+    board.append(element('h3',post.tournament_name||'ROCK ESPORTS'),element('p',[post.tournament_date,post.tournament_format,post.participant_count?post.participant_count+' participants':'',post.maps].filter(Boolean).join(' · ')));
+    const podium=element('div'); if(typeof window.RockTdmResultPodium!=='function')throw Error('Result design not ready. Refresh the page.');
+    podium.innerHTML=window.RockTdmResultPodium(post.winners);board.append(podium);
+    const prizes=post.winners.map((x,i)=>x.prize?'#'+(i+1)+' · '+x.prize:'').filter(Boolean);
+    if(prizes.length)board.append(element('p',prizes.join(' | ')));
+    if(post.mvp){const m=element('div','','nt-panel');m.append(element('h3','🏅 MVP'),element('p',post.mvp.name));if(post.mvp.photo&&/^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/i.test(post.mvp.photo)){const photo=element('img','','nt-portrait');photo.src=post.mvp.photo;photo.alt=post.mvp.name;m.append(photo);}if(post.mvp.prize)m.append(element('p',post.mvp.prize));board.append(m);}
+    card.append(board);return card;
+  }
   function postCard(post) {
     const card = element('article', '', 'rock-winner-card rock-champions-card rock-' + post.mode + '-winner-card');
     const header = element('header');
@@ -234,7 +251,7 @@
     }
   }
 
-  function openEditor(stage, mode, source, onSaved) {
+  function openEditor(stage, mode, source, onSaved, permanent = false) {
     const draft = source || {
       id: crypto.randomUUID(), stage, mode, tournament_name: '', tournament_date: null,
       winners: Array.from({ length: 4 }, () => ({})), mvp: null
@@ -305,6 +322,7 @@
         box.append(labelField(label, input), info);
       }
       textField('name', !isMvp ? (mode === 'tdm' ? 'Player name' : 'Team name') : 'MVP name', 120);
+      if(permanent&&!isMvp)textField('group','Group (optional)',40);
       textField('prize', 'Prize', 80);
       imageField('photo', 'Photo');
       if (withLogo) imageField('logo', 'Team logo');
@@ -335,11 +353,12 @@
           winners, mvp: mvpToggle.checked ? mvp : null
         };
         if (action === 'preview') {
-          preview.replaceChildren(postCard(data));
+          preview.replaceChildren(permanent?archiveCard(data):postCard(data));
           preview.scrollIntoView({ block: 'nearest' });
           status.textContent = 'Private preview.';
           return;
         }
+        if(permanent){await archiveApi('publish',{result:data,expected_updated_at:source?.updated_at});onSaved();dialog.close();window.dispatchEvent(new Event('rock-result-archive-changed'));return;}
         const next = revision ? revision + 1 : 1;
         const changes = { ...data, revision: next };
         const mutation = revision
@@ -363,7 +382,7 @@
       }
     }
     controls.append(
-      button('Save draft', () => update('save')),
+      ...(permanent?[]:[button('Save draft', () => update('save'))]),
       button('Preview', () => update('preview')),
       button('Publish', () => update('publish')),
       button('Close', () => dialog.close())
@@ -382,6 +401,8 @@
     const stories = element('div', '', 'rock-winner-actions');
     const management = element('div', '', 'rock-winner-actions');
     const list = element('div');
+    const archiveHost=element('div');
+    let archivePage=0,archiveGeneration=0;
     const status = element('p');
     status.setAttribute('role', 'status');
     const share = post => async () => {
@@ -406,11 +427,13 @@
     const modeButtons = modes.map(option => button(option.toUpperCase(), () => {
       mode = option;
       sharedId = null;
-      page = 0;
+      page = 0;archivePage=0;
       void load();
     }));
     nav.append(...modeButtons);
-    root.append(nav, modeHeading, management, status, stories, list);
+    root.append(nav, modeHeading, management, archiveHost, status, stories, list);
+    async function loadArchive(selected,owner){const ticket=++archiveGeneration;archiveHost.replaceChildren(element('h4','Permanent Results'),element('p','Loading…'));try{const data=await archiveApi('list',{mode:selected,page:archivePage});if(ticket!==archiveGeneration||selected!==mode)return;archiveHost.replaceChildren(element('h4','Permanent Results'));if(owner)archiveHost.append(button('New permanent result',()=>openEditor(stage,selected,null,()=>loadArchive(selected,owner),true)));if(!data.results.length)archiveHost.append(element('p','No permanent results on this page.'));for(const post of data.results){const card=archiveCard(post);if(owner){card.append(button('Edit result',()=>openEditor(stage,selected,post,()=>loadArchive(selected,owner),true)),button('Delete result',async()=>{if(!confirm('Delete this permanent result? Group Division will not be deleted.'))return;try{await archiveApi('delete',{id:post.id,mode:selected});await loadArchive(selected,owner);}catch(e){alert(e.message);}}));}archiveHost.append(card);}if(archivePage)archiveHost.append(button('Previous results',()=>{archivePage--;void loadArchive(selected,owner);}));if(data.has_more)archiveHost.append(button('More results',()=>{archivePage++;void loadArchive(selected,owner);}));}catch(e){if(ticket===archiveGeneration){archiveHost.replaceChildren(element('p','Permanent results: '+e.message),button('Retry',()=>loadArchive(selected,owner)));}}}
+    window.addEventListener('rock-result-archive-changed',()=>{if(root.isConnected&&root.getClientRects().length)void load();});
 
     async function load() {
       const current = ++generation;
@@ -441,7 +464,8 @@
           editor ? request(sb.rpc('rock_finance_is_owner')) : false
         ]);
         if (current !== generation) return;
-        status.textContent = posts.length ? '' : 'No published posts yet.';
+        void loadArchive(selected,Boolean(owner));
+        status.textContent = posts.length ? '' : 'No older published posts yet.';
         if (editor) {
           management.append(
             button('New post', () => openEditor(stage, selected, null, refresh)),
