@@ -1702,75 +1702,7 @@ startDrawScheduleWatcher();
 })();
 </script>
 
-<script id="rock-festival-auto-switch">
-(()=>{
- const bar=document.getElementById('rockFestivalBar'),track=document.getElementById('rockFestivalTrack');
- if(!bar||!track)return;
- const flagSrc=bar.querySelector('.rock-festival-flag')?.src||'';
- const API='https://calendar.newsbihani.com/api/holidays';
- const today=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kathmandu',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const v=t=>p.find(x=>x.type===t)?.value||'00';return `${v('year')}-${v('month')}-${v('day')}`};
- const years=()=>{const y=+today().slice(0,4);return [...new Set([y+56,y+57])]};
- const themes=[
-  {id:'dashain',re:/दशैँ|दसैँ|दशैं|दसैं|विजया दशमी|घटस्थापना|फूलपाती|महाअष्टमी|महानवमी|एकादशी|द्वादशी/,icon:'🌺',title:'दशैँको हार्दिक मंगलमय शुभकामना',msg:'माता दुर्गाको आशीर्वादले सबैको जीवन सुख, शान्ति र समृद्धिले भरियोस्',start:/घटस्थापना/,end:/द्वादशी/},
-  {id:'tihar',re:/तिहार|भाइटीका|भाइटिका|लक्ष्मी पूजा|म्हः पूजा|गोवर्धन|कुकुर तिहार|गाई तिहार/,icon:'🪔',title:'शुभ दीपावली तथा भाइटीका',msg:'दीपको उज्यालोले हरेक घरमा सुख, शान्ति र समृद्धि ल्याओस्',start:/काग तिहार|कुकुर तिहार|लक्ष्मी पूजा/,end:/भाइटीका|भाइटिका/},
-  {id:'holi',re:/होली|फागु/,icon:'🎨',title:'रङ्गहरूको पर्व होलीको शुभकामना',msg:'रङ्ग, उमङ्ग, प्रेम र सद्भावले जीवन रंगियोस्'},
-  {id:'chhath',re:/छठ/,icon:'🌅',title:'छठ पर्वको हार्दिक शुभकामना',msg:'सूर्यदेव र छठी माताको कृपाले सबैको कल्याण होस्'},
-  {id:'buddha',re:/बुद्ध जयन्ती|बुद्ध पूर्णिमा|बुद्ध जयन्ति/,icon:'🪷',title:'बुद्ध जयन्तीको शुभकामना',msg:'शान्ति, करुणा र अहिंसाको सन्देश फैलियोस्'},
-  {id:'sakela',re:/साकेला|उभौली|उधौली/,icon:'🌿',title:'साकेला पर्वको शुभकामना',msg:'हाम्रो मौलिक संस्कृति, प्रकृति र एकता सधैँ जीवन्त रहोस्'},
-  {id:'lhosar',re:/ल्होसार/,icon:'🏔️',title:'ल्होसारको हार्दिक मंगलमय शुभकामना',msg:'नयाँ वर्षले सुख, शान्ति र समृद्धि ल्याओस्'},
-  {id:'maghe',re:/माघे सङ्क्रान्ति|माघे संक्रान्ति|माघी/,icon:'☀️',title:'माघे सङ्क्रान्तिको शुभकामना',msg:'स्वास्थ्य, ऊर्जा र समृद्धिको कामना'},
-  {id:'shivaratri',re:/शिवरात्रि/,icon:'🔱',title:'महाशिवरात्रिको शुभकामना',msg:'भगवान् शिवको कृपा सबैमा रहिरहोस्'},
-  {id:'teej',re:/तीज/,icon:'🌸',title:'हरितालिका तीजको शुभकामना',msg:'खुसी, सद्भाव र आत्मीयताको पर्व मंगलमय रहोस्'}
- ];
- const themeOf=name=>themes.find(t=>t.re.test(name||''));
- const DASHain_IMAGE='./assets/startup-media/bfa57d2838271857f028.jpeg';
- const item=(theme)=>{
-  const d=document.createElement('div');d.className='rock-festival-item';
-  if(theme.id==='flag') {
-   d.classList.add('rock-festival-flag-item');
-   const im=document.createElement('img');im.className='rock-festival-flag';im.src=flagSrc;im.alt='ROCK ESPORTS flag';d.append(im);
-   const words=document.createElement('div');words.className='rock-festival-copy';
-   const title=document.createElement('strong');title.className='rock-festival-title';title.textContent='ROCK ESPORTS';
-   const msg=document.createElement('span');msg.textContent=theme.msg||'COMPETE • CONNECT • CONQUER';words.append(title,msg);d.append(words);
-   return d;
-  }
-  d.classList.add('rock-festival-art');
-  if(theme.id==='dashain'){
-   const im=document.createElement('img');im.className='rock-festival-image';im.src=DASHain_IMAGE;im.alt='दशैँ पर्वको दृश्य';d.append(im);
-   const shade=document.createElement('div');shade.className='rock-festival-image-shade';d.append(shade);
-   const words=document.createElement('div');words.className='rock-festival-copy rock-festival-image-copy';
-   const title=document.createElement('strong');title.className='rock-festival-title';title.textContent='विजया दशमीको हार्दिक मंगलमय शुभकामना';
-   const msg=document.createElement('span');msg.textContent=theme.msg;words.append(title,msg);d.append(words);
-  } else {
-   const icon=document.createElement('span');icon.className='rock-festival-art-icon';icon.textContent=theme.icon;d.append(icon);
-   const words=document.createElement('div');words.className='rock-festival-copy';
-   const title=document.createElement('strong');title.className='rock-festival-title';title.textContent=theme.title;
-   const msg=document.createElement('span');msg.textContent=theme.msg;words.append(title,msg);d.append(words);
-  }
-  return d;
- };
- const renderFlag=()=>{bar.className='rock-festival-bar';track.replaceChildren(item({id:'flag',title:'ROCK ESPORTS',msg:'COMPETE • CONNECT • CONQUER',icon:'',} ),item({id:'flag',title:'ROCK ESPORTS',msg:'ONE TEAM • ONE DREAM',icon:''}));};
- const render=(t)=>{bar.className='rock-festival-bar is-festival is-'+t.id;track.replaceChildren(item(t),item(t));};
- async function load(){
-  const day=today(), requests=[];
-  for(const y of years()) for(const type of ['public','festival','regional','observance']) requests.push(fetch(`${API}?year=${y}&type=${type}`,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('calendar');return r.json()}));
-  const settled=await Promise.allSettled(requests), map=new Map();
-  settled.forEach(r=>{if(r.status==='fulfilled'&&Array.isArray(r.value.events))r.value.events.forEach(e=>{if(e.adIso&&e.titleNe)map.set(e.adIso,e)})});
-  const events=[...map.values()].sort((a,b)=>a.adIso.localeCompare(b.adIso));
-  let current=events.find(e=>e.adIso===day&&themeOf(e.titleNe));
-  // Keep multi-day festivals active between their first and final calendar events.
-  if(!current){for(const t of themes){if(!t.start||!t.end)continue;const a=events.find(e=>t.start.test(e.titleNe||'')),b=[...events].reverse().find(e=>t.end.test(e.titleNe||''));if(a&&b&&day>=a.adIso&&day<=b.adIso){current={titleNe:t.title,theme:t};break}}}
-  // Known 2083 Dashain dates as an offline fallback if the calendar service is unreachable.
-  if(!current&&day>='2026-10-11'&&day<='2026-10-23')current={titleNe:'दशैँ',theme:themes[0]};
-  const t=current?.theme||themeOf(current?.titleNe);if(t)render(t);else renderFlag();
- }
- // Render immediately; then replace with calendar-driven event if available.
- if(today()>='2026-10-11'&&today()<='2026-10-23')render(themes[0]);else renderFlag();
- load().catch(()=>{if(today()>='2026-10-11'&&today()<='2026-10-23')render(themes[0]);else renderFlag()});
- let last=today();setInterval(()=>{const n=today();if(n!==last){last=n;load().catch(()=>renderFlag())}},60000);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)load().catch(()=>renderFlag())});
-})();
-</script>
+<script id="rock-festival-auto-switch" src="./rock-festival-calendar-v3.js" defer></script>
 
 
 <script id="rock-nav-scroll-controls">
