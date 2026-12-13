@@ -19,7 +19,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ROCK-Android-test-builds
-          run-id: 49107821767
+          run-id: 49138357695
           github-token: ${{ github.token }}
           path: rock-test-build
       - name: Verify exact APK and enable emulator
@@ -27,7 +27,7 @@ jobs:
           mkdir -p store-app/android/app/build/outputs/apk/debug
           APK="$(find rock-test-build -name app-debug.apk -type f | head -1)"
           test -n "$APK"
-          echo "1e234e5e4520c47b2d8965ff209d22206b2abd35d6a3d6e136ad8f4059429c51  $APK" | sha256sum -c -
+          echo "8c60503b850a51b45ab95d550699fc65c8454a4e3356607bdb5cdebc7f026c45  $APK" | sha256sum -c -
           cp "$APK" store-app/android/app/build/outputs/apk/debug/app-debug.apk
           sudo chmod 666 /dev/kvm
       - name: Native Android planner smoke (no website)
