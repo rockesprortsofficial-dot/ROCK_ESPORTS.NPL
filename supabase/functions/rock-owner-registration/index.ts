@@ -17,6 +17,7 @@ function pushEndpoint(value:unknown){try{const u=new URL(String(value));return u
 function pushKeys(sub:any){try{const decode=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));if(!/^[\w-]+={0,2}$/.test(sub?.keys?.p256dh||'')||!/^[\w-]+={0,2}$/.test(sub?.keys?.auth||''))return false;const p=decode(sub.keys.p256dh),a=decode(sub.keys.auth);return p.length===65&&p[0]===4&&a.length===16;}catch(_){return false;}}
 
 const allowedTypes=new Set(['TDM','CLASSIC','WOW']);
+const shortName=(value:unknown)=>String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,60).replace(/[\uD800-\uDBFF]$/,'')||'—';
 function equal(a:string,b:string){if(a.length!==b.length)return false;let different=0;for(let i=0;i<a.length;i++)different|=a.charCodeAt(i)^b.charCodeAt(i);return different===0;}
 Deno.serve(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
@@ -34,14 +35,14 @@ Deno.serve(async(req:Request)=>{
    const supplied=req.headers.get('x-rock-registration-secret')||'';
    if(!secret||!equal(supplied,await hash('rock-owner-registration-v1:'+secret)))return json({error:'Forbidden'},403);
    if(!uuid(b.id))return json({error:'Invalid registration'},400);
-   const row=await checked(db.from('rock_esports_registrations').select('id,tournament_type,created_at,trashed_at').eq('id',b.id).maybeSingle());
+   const row=await checked(db.from('rock_esports_registrations').select('id,tournament_type,created_at,trashed_at,real_full_name,team_name,pubg_player_name').eq('id',b.id).maybeSingle());
    const type=String(row?.tournament_type||'').trim().toUpperCase();
    if(!row||row.trashed_at||!allowedTypes.has(type)||!Number.isFinite(Date.parse(row.created_at))||Date.now()-Date.parse(row.created_at)>3600000)return json({sent:0});
    const configuration=pushConfig();if(!configuration.configured)return json({error:'Push unavailable'},503);
    const links=await checked(db.from('rock_owner_registration_devices').select('owner_id,device_id,rock_app_devices(endpoint,p256dh,auth)').limit(50));
    const verified=new Map<string,boolean>();let sent=0,failed=0;
    webpush.setVapidDetails(configuration.subject,configuration.publicKey,configuration.privateKey);
-   const payload=JSON.stringify({title:'ROCK ESPORTS · New '+type+' registration',body:type+' मा नयाँ दर्ता आयो। Owner Dashboard मा हेर्नुहोस्।',data:{audience:'owner-registration',section:'registration',registration_id:row.id}});
+   const payload=JSON.stringify({title:'ROCK ESPORTS · New '+type+' registration',body:'Real Name: '+shortName(row.real_full_name)+'\nTeam: '+shortName(row.team_name)+'\nPUBG: '+shortName(row.pubg_player_name),data:{audience:'owner-registration',section:'registration',registration_id:row.id}});
    for(const link of links||[]){
     if(!verified.has(link.owner_id)){const {data,error}=await db.auth.admin.getUserById(link.owner_id);verified.set(link.owner_id,!error&&data.user?.email?.toLowerCase()===ownerEmail&&!!data.user.email_confirmed_at);}
     if(!verified.get(link.owner_id))continue;
