@@ -1,5 +1,13 @@
-import subprocess,xml.etree.ElementTree as ET,time,re
+import subprocess,xml.etree.ElementTree as ET,time,re,os
 PKG="np.rockesports.app"
+def screenshot(name):
+    folder=os.environ.get("ROCK_SCREENSHOTS_DIR")
+    if not folder: return
+    os.makedirs(folder,exist_ok=True)
+    image=subprocess.check_output(["adb","exec-out","screencap","-p"])
+    assert image.startswith(b"\x89PNG\r\n\x1a\n") and len(image)>1000
+    with open(os.path.join(folder,name),"wb") as file:file.write(image)
+
 def cmd(*args):
     return subprocess.check_output(["adb",*args],text=True)
 def dump():
@@ -33,11 +41,13 @@ cmd("shell","pm","clear",PKG)
 cmd("shell","am","start","-n",PKG+"/.MainActivity")
 time.sleep(2)
 wait("ROCK ESPORTS")
+screenshot("01-rock-home.png")
 tap("Add match",True)
 tap("Match name")
 cmd("shell","input","text","TEST_MATCH")
 tap("Save",True)
 wait("TEST_MATCH • TDM",True)
+screenshot("02-private-match-planner.png")
 cmd("shell","am","force-stop",PKG)
 cmd("shell","am","start","-n",PKG+"/.MainActivity")
 time.sleep(2)
