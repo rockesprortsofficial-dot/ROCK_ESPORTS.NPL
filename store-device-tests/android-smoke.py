@@ -6,7 +6,7 @@ def dump():
     cmd("shell","uiautomator","dump","/sdcard/rock-smoke.xml")
     return ET.fromstring(cmd("shell","cat","/sdcard/rock-smoke.xml"))
 def node(text):
-    return next((n for n in dump().iter("node") if n.attrib.get("text")==text or n.attrib.get("content-desc")==text),None)
+    return next((n for n in dump().iter("node") if n.attrib.get("text","").casefold()==text.casefold() or n.attrib.get("content-desc","").casefold()==text.casefold()),None)
 def tap(text,scroll=False):
     for _ in range(12 if scroll else 4):
         n=node(text)
@@ -18,6 +18,7 @@ def tap(text,scroll=False):
             size=re.findall(r"(\d+)x(\d+)",cmd("shell","wm","size"))[-1];w,h=map(int,size)
             cmd("shell","input","swipe",str(w//2),str(int(h*.78)),str(w//2),str(int(h*.25)),"350")
         time.sleep(.4)
+    print("Visible UI labels:", [n.attrib.get("text") for n in dump().iter("node") if n.attrib.get("text")])
     raise AssertionError("Missing UI: "+text)
 def wait(text,scroll=False):
     for _ in range(12):
@@ -35,9 +36,7 @@ wait("ROCK ESPORTS")
 tap("Add match",True)
 tap("Match name")
 cmd("shell","input","text","TEST_MATCH")
-# Hide keyboard before clicking the dialog action.
-cmd("shell","input","keyevent","4")
-tap("Save")
+tap("Save",True)
 wait("TEST_MATCH • TDM",True)
 cmd("shell","am","force-stop",PKG)
 cmd("shell","am","start","-n",PKG+"/.MainActivity")
