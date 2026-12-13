@@ -1,0 +1,30 @@
+name: ROCK iPhone native launch - isolated retry
+on:
+  push:
+    branches: [app-store-preparation]
+    paths: ['.github/workflows/rock-ios-native-retry.yml','store-device-tests/ios-launch-retry.py']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Select compatible Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          test -n "$XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          brew install xcodegen
+          cp assets/icons/rock-512.png store-app/ios/ROCKEsports/Assets.xcassets/RockLogo.imageset/RockLogo.png
+          sips -z 1024 1024 assets/icons/rock-512.png --out store-app/ios/ROCKEsports/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          cd store-app/ios
+          xcodegen generate
+      - name: Compile simulator build
+        working-directory: store-app/ios
+        run: xcodebuild -project ROCKEsports.xcodeproj -scheme ROCKEsports -configuration Debug -sdk iphonesimulator -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Bounded iPhone simulator startup
+        timeout-minutes: 6
+        run: python3 -u store-device-tests/ios-launch-retry.py
