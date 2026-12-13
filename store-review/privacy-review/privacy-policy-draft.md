@@ -1,6 +1,6 @@
 # ROCK ESPORTS privacy policy — owner review draft, not yet published
 Date prepared: 13 December 2026 (JST).
-Operator/contact: ROCK ESPORTS, rockesprorts.official@gmail.com. Confirm the operator's legal name, country/address, support email control, jurisdiction and retention schedule before publishing.
+Operator: individually operated ROCK ESPORTS (legal organization registration pending, confirmed by owner); legal seller/operator name and jurisdiction must be verified when enrolling. Contact: rockesprorts.official@gmail.com. Confirm the operator's legal name, country/address, support email control, jurisdiction and retention schedule before publishing.
 
 ## Information and purposes
 The ROCK website has tournament registration, results, member access, Community and ROCK CONNECT. Depending on features used, it handles registration/player or team names (including PUBG name), player/team images, account email and display name, authentication sessions, posts/comments/reactions, chat and meeting/call information, device notification subscriptions and optional camera/mic/screen media. These support registration, team organization, results, communication, moderation, account protection and notifications. Publicly posted content and results can be visible to visitors. Private messages and invited meetings have separate access controls; do not promise end-to-end encryption without verified implementation.

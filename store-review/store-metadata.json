@@ -1,0 +1,39 @@
+{
+  "googlePlay": {
+    "title": "ROCK ESPORTS",
+    "shortDescription": "Esports tournament hub and private offline match planner.",
+    "fullDescription": "ROCK ESPORTS is a tournament companion for the ROCK ESPORTS community. Access the official tournament, registration, group division, results, community and member pages through your device browser. Plan your own TDM, Classic and WOW matches privately. Save match names, dates, scores and notes on your phone and open your device calendar when needed. The native planner works offline and does not publish your private plans to the ROCK website. Internet access is required for website features. ROCK ESPORTS is not PUBG MOBILE and does not claim affiliation with its publisher.",
+    "category": "Sports (app, provisional)",
+    "supportEmail": "rockesprorts.official@gmail.com",
+    "website": "https://rockesprortsofficial-dot.github.io/ROCK_ESPORTS.NPL/",
+    "privacyPolicy": "PENDING: published, approved URL required",
+    "accountDeletion": "PENDING: working verified request and cleanup URL required",
+    "price": "Free app proposed; verify website fees/prizes and store policy",
+    "screenshots": "Actual emulator screenshots; no real user data"
+  },
+  "apple": {
+    "name": "ROCK ESPORTS",
+    "subtitle": "Tournament & match planner",
+    "description": "Plan esports matches privately and access the official ROCK ESPORTS tournament portal. Save match names, dates, scores and notes for TDM, Classic and WOW modes. Your private match planner works offline on your device. Optional local reminders help you prepare. The tournament, registration, group divisions, results, community and member features open through Safari and require internet access. ROCK ESPORTS is not PUBG MOBILE and does not claim affiliation with its publisher.",
+    "keywords": "esports,tournament,match,planner,tdm,classic,wow,score,team,nepal",
+    "category": "Sports (provisional)",
+    "supportURL": "https://rockesprortsofficial-dot.github.io/ROCK_ESPORTS.NPL/#contact",
+    "marketingURL": "https://rockesprortsofficial-dot.github.io/ROCK_ESPORTS.NPL/",
+    "privacyPolicyURL": "PENDING",
+    "reviewNotes": "Native offline planner runs without an account. For the website account/member features, supply a separately verified test account to reviewer through App Store Connect, not chat. No automatic public release; test, sign, review, then release. Do not submit until account deletion and user content moderation are operational and actual iPhone testing is complete.",
+    "screenshots": "PENDING actual iPhone screenshots"
+  },
+  "flags": {
+    "draft": true,
+    "notSubmitted": true,
+    "operatorVerificationPending": true,
+    "ugcCompliancePending": true,
+    "accountDeletionPending": true,
+    "deviceTesting": {
+      "android": "emulator passed",
+      "ios": "compile passed; Simulator boot failed; real-device test pending"
+    },
+    "operatorType": "Individual operator; legal organization registration pending (owner confirmed)",
+    "legalSellerName": "Use verified legal name; never identify unregistered organization as legal entity."
+  }
+}

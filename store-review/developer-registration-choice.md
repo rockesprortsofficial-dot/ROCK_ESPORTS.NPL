@@ -1,0 +1,6 @@
+# Developer registration choice — confirmed 14 Dec 2026 JST
+Owner confirmed ROCK ESPORTS is personally operated; legal organization registration remains pending.
+- Prepare Individual/Personal developer account for now, only if the owner wants to publish under personally verified legal identity. Google developer name can be ROCK ESPORTS, but legal identity/country and developer email may also be displayed. Apple individual seller name uses verified legal name; if brand as legal seller is essential, wait for legal organization registration.
+- Apple allows requesting a conversion to Organization after legal registration, founder proof and D-U-N-S verification; Google Play Console also has a conversion process subject to current identity requirements. Verify actual console and approval before switching; no duplicate account or package registration without review.
+- Do not create a fictitious business, legal name, D-U-N-S, address or documentation. No payment, account creation, legal or identity application is being performed.
+Official sources: https://developer.apple.com/help/account/membership/updating-your-account-information ; https://support.google.com/googleplay/android-developer/answer/13628312 ; https://support.google.com/googleplay/android-developer/answer/16260648 .
