@@ -1,0 +1,10 @@
+# Owner manual account-deletion review (not enabled)
+Production schema metadata inspected on 14 December 2026 JST. No user records changed.
+The pending user request is a single server-controlled marker in the existing auth account. The owner can run a targeted, read-only inventory only for an account with an outstanding request. It checks the actual identity columns for Community, CONNECT, device, document, meeting, member and broadcast records. No bulk scan, no media downloads, no new tables, no permanent request data store beyond the existing account.
+Before actual deletion:
+1. Review the inventory and verify that the account belongs to the requesting user; protect Owner/Finance/broadcast roles and resolve restrictive foreign keys (team member, meeting and broadcast ownership). Do not simply delete auth.users.
+2. Verify associated registration identity separately. Registration email is not a reliable sole identifier; team records, member sessions and photos may be separate. Do not use name matching for deletion.
+3. List exact owned Community/CONNECT/meeting media references and provider IDs (ImageKit, B2/Mux, Supabase legacy media); verify provider ownership and remove only unshared authorized files. TDM result history can include unrelated people or shared team logos, so review approved retention/anonymization independently.
+4. Remove associated personal content, device subscriptions, tokens and account data, preserving only legally necessary records with documented policy. Record provider outcomes; ensure no media reference is lost through database cascade before cleanup.
+5. Execute only on a user-confirmed deletion request after testing with synthetic data and owner-defined retention policy. Notify the user when completed. Do not mark completed if provider or database cleanup is incomplete.
+This prototype does *not* delete accounts, execute storage removals, or change Supabase production. The edge adapter must remain disabled until the full cleanup procedure is validated.

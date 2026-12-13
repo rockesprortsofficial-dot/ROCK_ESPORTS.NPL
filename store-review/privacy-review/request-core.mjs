@@ -2,7 +2,7 @@ export const MARKER = "rock_account_deletion_request_v1";
 const OWNER="rockesprorts.official@gmail.com";
 const isOwner = u => Boolean(u?.email_confirmed_at && u.email?.toLowerCase()===OWNER);
 const validRequest = m => m && m.status==="pending" && typeof m.requested_at==="string";
-export async function handleAccountRequest({action,confirm,page}, user, admin, now=()=>new Date().toISOString()){
+export async function handleAccountRequest({action,confirm,page,targetId}, user, admin, now=()=>new Date().toISOString()){
  if(!user?.id||!user.email_confirmed_at) return {status:401,error:"Verified account required"};
  const meta=user.app_metadata||{};
  if(action==="status")return {status:200,request:validRequest(meta[MARKER])?meta[MARKER]:null};
@@ -18,6 +18,13 @@ export async function handleAccountRequest({action,confirm,page}, user, admin, n
   if(!validRequest(meta[MARKER]))return {status:200,request:null};
   await admin.updateUser(user.id,{...meta,[MARKER]:null});
   return {status:200,request:null};
+ }
+ if(action==="owner-inventory"){
+  if(!isOwner(user))return {status:403,error:"Owner only"};
+  if(typeof targetId!=="string"||!/^([a-f0-9]{8}-){1}[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(targetId))return {status:400,error:"Invalid account ID"};
+  const target=await admin.getUser(targetId);
+  if(!target||isOwner(target)||!validRequest(target.app_metadata?.[MARKER]))return {status:404,error:"No pending verified deletion request"};
+  return {status:200,inventory:await admin.inventory(targetId),manual_review_required:true};
  }
  if(action==="owner-list"){
   if(!isOwner(user))return {status:403,error:"Owner only"};
