@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'np.rockesports.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'np.rockesports.app'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        if (System.getenv('ROCK_KEYSTORE')) {
+            release {
+                storeFile file(System.getenv('ROCK_KEYSTORE'))
+                storePassword System.getenv('ROCK_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ROCK_KEY_ALIAS')
+                keyPassword System.getenv('ROCK_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv('ROCK_KEYSTORE')) signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

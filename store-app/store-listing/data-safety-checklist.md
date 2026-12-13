@@ -1,0 +1,7 @@
+# Privacy, data safety and review checklist — draft, not a final declaration
+Native offline planner: match name/type/time/score/notes, local storage (Android backup disabled; iOS local AppStorage; check device backup policy), calendar inserts Android only on explicit tap, iOS local reminder permission. No native analytics or cloud sync. 
+Website: existing registration/member photos/team logos, real and PUBG names, account/email and auth, community content/chat, device push subscription, meetings/live media; audit current code, providers, data retention, sharing and actual flows before filling Data Safety or App Privacy. Do not report “no data collected” for the entire app simply because planner is local.
+Required: clearly accessible privacy policy, contact, verified account deletion path within app and public web request page where applicable; securely delete account and associated data after verification with appropriate retention exceptions. Verify actual owner-only privileges. Do not delete live user records during QA.
+UGC: verify report/flag, block abusive users, response/moderation and terms; review age restrictions, user content and live broadcasts. 
+Device permissions: no new direct app camera/mic permissions for native shell. Website browser handles permissions; never automatically grant. Push/web notifications may not work in every browser; verify and disclose limitations.
+Store metadata: actual audience and age-rating answers, official IP/branding permission, no “official PUBG” claims. No untested payment or live streaming claims.
