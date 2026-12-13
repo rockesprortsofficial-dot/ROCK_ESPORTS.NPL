@@ -251,7 +251,7 @@ const wowVisibilityObserver=new MutationObserver(refreshVisibleWow);for(const el
   stylesheet.rel = 'stylesheet';
   stylesheet.href = './rock-winners.css';
   document.head.append(stylesheet);
-  for (const source of ['./rock-winners.js', './rock-finance.js', './rock-registration-mail.js']) {
+  for (const source of ['./rock-winners.js?v=2', './rock-finance.js', './rock-registration-mail.js']) {
     const script = document.createElement('script');
     script.async = false;
     script.src = source;
