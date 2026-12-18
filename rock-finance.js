@@ -141,7 +141,7 @@
     const refresh = button('Refresh', () => openPage(0));
     const previous = button('Previous', () => openPage(Math.max(0, offset - 100)));
     const next = button('Next', () => { if (nextOffset != null) void openPage(nextOffset); });
-    actions.append(refresh, previous, next);
+    actions.append(button('Close', () => dialog.close()), refresh, previous, next);
     content.append(actions, message, viewer, receipt);
     const dialog = showDialog('Monthly Levy · View Only', content);
     // Refresh new Jotform records automatically only while the first page is visible.
