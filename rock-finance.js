@@ -163,7 +163,10 @@
     const filter = select([['', 'All tournaments'], ...tournaments.map(name => [name, name])], selectedTournament);
     filter.onchange = () => { selectedTournament = filter.value; render(rows); };
     toolbar.append(button('New transaction', () => editEntry()), field('Tournament report', filter),
-      button('Excel report', spreadsheet), button('PDF report', showReport));
+      button('Excel report', spreadsheet), button('PDF report', showReport),
+      button('Monthly Levy · View Only', () => {
+        window.open('https://www.jotform.com/table/263514715859063', '_blank', 'noopener,noreferrer');
+      }));
     if (owner) {
       const approval = input('checkbox');
       approval.checked = settings.require_owner_approval;
