@@ -46,14 +46,14 @@ function historyManifest(raw){
 }
 function addHistory(manifest,date){if(!validDate(date))throw Error("Invalid roster date");const out=historyManifest(manifest);out.records=out.records.filter(x=>x.date!==date);out.records.push({date,file:dateFile(date)});out.records.sort((a,b)=>b.date.localeCompare(a.date));return out;}
 
-let state=blank(),active=0,master=null,photos=Array(6).fill(null),beforeCutout=Array(6).fill(null),cutoutBusy=false,editing=false,ready=false,restored=false,loadSerial=0,photoBusy=0,switching=false,pending=null;
+let state=blank(),active=0,master=null,photos=Array(6).fill(null),beforeCutout=Array(6).fill(null),cutoutBusy=false,editing=false,ready=false,restored=false,loadSerial=0,photoBusy=0,switching=false,pending=null,revision=0,autoTimer=null,saveQueue=Promise.resolve();
 const canvas=q("#rr-canvas"),pub=q("#rr-public"),status=q("#rr-status"),ui=q("#rr-editor");
 const say=(text)=>{status.textContent=text};
 const owner=()=>{const b=document.getElementById("adminNavButton");return !!b&&!b.hidden};
 const loadImage=src=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("Image could not be opened"));im.src=src;});
 const imageOK=s=>typeof s==="string"&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)&&s.length<7000000;
 function ownerChanged(){
- if(!owner()&&editing){editing=false;ui.hidden=true;canvas.hidden=true;loadSerial++;state=blank();photos.fill(null);beforeCutout.fill(null);restored=false;resetPending();say("Owner sign-in required.");}
+ if(!owner()&&editing){clearTimeout(autoTimer);autoTimer=null;editing=false;ui.hidden=true;canvas.hidden=true;loadSerial++;state=blank();photos.fill(null);beforeCutout.fill(null);restored=false;resetPending();say("Owner sign-in required.");}
 }
 const admin=document.getElementById("adminNavButton");
 if(admin)new MutationObserver(ownerChanged).observe(admin,{attributes:true,attributeFilter:["hidden"]});
@@ -98,7 +98,22 @@ async function getDraftKey(key){const d=await db();try{return await new Promise(
 async function draftRead(date){const saved=await getDraftKey("owner:"+date);return saved||null;}
 async function allDraftDates(){const d=await db();try{return await new Promise((res,rej)=>{const r=d.transaction("drafts","readonly").objectStore("drafts").getAllKeys();r.onsuccess=()=>res(r.result.filter(k=>typeof k==="string"&&k.startsWith("owner:")).map(k=>k.slice(6)).filter(validDate).sort((a,b)=>b.localeCompare(a)));r.onerror=()=>rej(r.error);});}finally{d.close();}}
 async function refreshDraftDates(){const select=q("#rr-draft-dates");if(!owner())return;let dates=[];try{dates=await allDraftDates()}catch(_){}select.replaceChildren(new Option("Choose saved date",""));for(const date of dates)select.add(new Option(date,date));if(dates.includes(state.date))select.value=state.date;}
-async function draftSave(notify=true){if(!owner()||!editing)return;const d=await db(),snapshot=JSON.parse(JSON.stringify(state));try{await new Promise((res,rej)=>{const t=d.transaction("drafts","readwrite");t.objectStore("drafts").put(snapshot,"owner:"+snapshot.date);t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});await refreshDraftDates();if(notify)say("Draft saved for "+snapshot.date+" on this device.");}finally{d.close()}}
+async function draftSave(notify=true){
+ if(!owner()||!editing)return;
+ clearTimeout(autoTimer);autoTimer=null;
+ const snapshot=JSON.parse(JSON.stringify(state)),version=revision;
+ const work=saveQueue.catch(()=>{}).then(async()=>{
+  const d=await db();try{await new Promise((res,rej)=>{const t=d.transaction("drafts","readwrite");t.objectStore("drafts").put(snapshot,"owner:"+snapshot.date);t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});}finally{d.close()}
+ });
+ saveQueue=work;await work;
+ if(owner()&&editing&&state.date===snapshot.date&&version===revision){await refreshDraftDates();if(notify)say("Draft saved for "+snapshot.date+" on this device.");}
+}
+function noteEdit(){
+ revision++;resetPending();
+ clearTimeout(autoTimer);
+ autoTimer=setTimeout(()=>{autoTimer=null;draftSave(false).catch(()=>{if(owner()&&editing)say("Autosave failed. Use Save Draft or Download Backup.");});},400);
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&owner()&&editing&&autoTimer)draftSave(false).catch(()=>{});});
 const bounded=(v,min,max,fallback)=>Number.isFinite(+v)?Math.min(max,Math.max(min,+v)):fallback;
 function validate(s,dateHint=state.date){
  if(!s||![1,2].includes(s.version)||!Array.isArray(s.players)||s.players.length!==6)throw new Error("Invalid roster backup");
@@ -193,9 +208,9 @@ window.rockRosterOpenEditor=async()=>{
  }catch(e){say("Could not load the original poster. Please retry.");}
 
 };
-q("#rr-close").onclick=()=>{editing=false;loadSerial++;ui.hidden=true;canvas.hidden=true;if(typeof closeAdmin==="function")closeAdmin();location.hash="official-team-roster";window.rockRosterPublicLoad();};
-for(const k of ["name","pubg","uid","role","zoom","x","y"])q("#rr-"+k).addEventListener("input",e=>{if(!owner()||!editing||switching)return;state.players[active][k]=["zoom","x","y"].includes(k)?+e.target.value:e.target.value;draw();});
-q("#rr-title").oninput=e=>{if(owner()&&editing&&!switching){state.title=e.target.value;draw()}};
+q("#rr-close").onclick=async()=>{if(!owner()||!editing||switching)return;try{await draftSave(false)}catch(_){if(!confirm("Local autosave failed. Return to the public view anyway? Download Backup to keep this draft."))return;}editing=false;loadSerial++;ui.hidden=true;canvas.hidden=true;if(typeof closeAdmin==="function")closeAdmin();location.hash="official-team-roster";window.rockRosterPublicLoad();};
+for(const k of ["name","pubg","uid","role","zoom","x","y"])q("#rr-"+k).addEventListener("input",e=>{if(!owner()||!editing||switching)return;state.players[active][k]=["zoom","x","y"].includes(k)?+e.target.value:e.target.value;noteEdit();draw();});
+q("#rr-title").oninput=e=>{if(owner()&&editing&&!switching){state.title=e.target.value;noteEdit();draw()}};
 q("#rr-file").onchange=async e=>{
  if(!owner()||!editing||switching)return;
  const f=e.target.files[0],i=active,serial=loadSerial;if(!f)return;
@@ -208,7 +223,7 @@ q("#rr-file").onchange=async e=>{
  // PNG keeps transparent cutouts; other photos are compact JPEG.
  const data=cv.toDataURL(f.type==="image/png"?"image/png":"image/jpeg",.88);const local=await loadImage(data);
  if(serial!==loadSerial||!owner()||!editing||ticket!==photoBusy)return;
- beforeCutout[i]=null;p.photo=data;p.zoom=1;p.x=0;p.y=0;photos[i]=local;if(i===active)sync();draw();say("Photo updated in the live poster.");
+ beforeCutout[i]=null;p.photo=data;p.zoom=1;p.x=0;p.y=0;photos[i]=local;if(i===active)sync();noteEdit();draw();say("Photo updated in the live poster.");
  }catch(e){say("This image format could not be opened. Try JPG or PNG (iPhone: use Most Compatible camera format).");}
  finally{URL.revokeObjectURL(url);}
 };
@@ -261,19 +276,19 @@ async function removeBackground(useAI){
   const next=await loadImage(data);
   if(!owner()||!editing||serial!==loadSerial||ticket!==photoBusy||state.players[i]!==p||p.photo!==initial)return;
   if(!beforeCutout[i])beforeCutout[i]=initial;
-  p.photo=data;photos[i]=next;draw();say("Background removed. Check the preview and use Undo if necessary.");
+  p.photo=data;photos[i]=next;noteEdit();draw();say("Background removed. Check the preview and use Undo if necessary.");
  }catch(e){say(useAI?"AI cutout unavailable or could not recognize a person. Try Remove Plain Background or upload a transparent PNG.":e.message);}
  finally{cutoutBusy=false;if(owner()&&editing)sync();}
 }
 q("#rr-remove-bg").onclick=()=>removeBackground(true);
 q("#rr-remove-plain").onclick=()=>removeBackground(false);
-q("#rr-undo-bg").onclick=async()=>{if(!owner()||!editing||cutoutBusy||switching)return;const i=active,old=beforeCutout[i],p=state.players[i],serial=loadSerial,ticket=++photoBusy;if(!old)return;try{const im=await loadImage(old);if(!owner()||!editing||serial!==loadSerial||ticket!==photoBusy||state.players[i]!==p)return;p.photo=old;photos[i]=im;beforeCutout[i]=null;sync();draw();say("Original photo restored.");}catch(_){say("Please upload the original photo again.");}};
-q("#rr-reset").onclick=()=>{if(!owner()||!editing||switching)return;photoBusy++;state.players[active]=emptyPlayer(active);photos[active]=null;beforeCutout[active]=null;sync();draw();};
+q("#rr-undo-bg").onclick=async()=>{if(!owner()||!editing||cutoutBusy||switching)return;const i=active,old=beforeCutout[i],p=state.players[i],serial=loadSerial,ticket=++photoBusy;if(!old)return;try{const im=await loadImage(old);if(!owner()||!editing||serial!==loadSerial||ticket!==photoBusy||state.players[i]!==p)return;p.photo=old;photos[i]=im;beforeCutout[i]=null;sync();noteEdit();draw();say("Original photo restored.");}catch(_){say("Please upload the original photo again.");}};
+q("#rr-reset").onclick=()=>{if(!owner()||!editing||switching)return;photoBusy++;state.players[active]=emptyPlayer(active);photos[active]=null;beforeCutout[active]=null;sync();noteEdit();draw();};
 
 q("#rr-save").onclick=()=>draftSave().catch(()=>say("Local draft could not be saved. Use Download Backup instead."));
 function download(blob,name){const a=document.createElement("a");const url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 q("#rr-backup").onclick=()=>{if(owner()&&editing)download(new Blob([JSON.stringify(state)],{type:"application/json"}),"rock-roster-draft-"+state.date+".json")};
-q("#rr-restore").onchange=async e=>{if(!owner()||!editing)return;try{const f=e.target.files[0];if(!f)return;if(f.size>35*1024*1024)throw Error();const incoming=validate(JSON.parse(await f.text()));if((incoming.date===state.date||await draftRead(incoming.date))&&!confirm("Replace the saved draft for "+incoming.date+" with this backup?"))return;await draftSave(false);++loadSerial;++photoBusy;await restore(incoming);await draftSave(false);resetPending();say("Draft backup restored for "+state.date+".")}catch(_){say("Invalid roster backup file.")}finally{e.target.value=""}};
+q("#rr-restore").onchange=async e=>{if(!owner()||!editing||switching||cutoutBusy)return;try{const f=e.target.files[0];if(!f)return;if(f.size>35*1024*1024)throw Error();const incoming=validate(JSON.parse(await f.text()));if((incoming.date===state.date||await draftRead(incoming.date))&&!confirm("Replace the saved draft for "+incoming.date+" with this backup?"))return;await draftSave(false);++loadSerial;++photoBusy;await restore(incoming);await draftSave(false);resetPending();say("Draft backup restored for "+state.date+".")}catch(_){say("Invalid roster backup file.")}finally{e.target.value=""}};
 function output(width){const out=document.createElement("canvas");out.width=width;out.height=width===1920?1080:width===3840?2160:Math.round(width*H/W);drawTo(out.getContext("2d"),out.width,out.height);return out;}
 for(const b of ui.querySelectorAll("[data-export]"))b.onclick=()=>{if(!owner()||!editing||!master)return;const [w,kind]=b.dataset.export.split(":");const cv=output(+w);cv.toBlob(blob=>{if(blob&&owner()&&editing)download(blob,"ROCK-ROSTER-"+state.date+"-"+w+"."+kind);else say("Export failed. Try Full HD.");cv.width=cv.height=1;},kind==="jpg"?"image/jpeg":"image/png",.94);};
 q("#rr-publish").onclick=async()=>{
@@ -282,16 +297,17 @@ q("#rr-publish").onclick=async()=>{
  if(!populated.length){say("Add at least one complete player before publishing.");return;}
  if(populated.some(p=>!complete(p))){say("Complete photo, real name, PUBG name and numeric UID for each filled slot, or clear incomplete slots. Empty slots remain EMPTY.");return;}
  if(!state.title.trim()||!validDate(state.date)){say("Enter a title and valid roster date.");return;}
- const serial=loadSerial,date=state.date;const button=q("#rr-publish");button.disabled=true;
+ const serial=loadSerial,date=state.date,version=revision;const button=q("#rr-publish");button.disabled=true;
  try{
-  const current=await fetchManifest();if(!owner()||!editing||serial!==loadSerial)return;
+  const current=await fetchManifest();if(!owner()||!editing||serial!==loadSerial||version!==revision)return;
   const replace=current.records.some(x=>x.date===date);
   if(!confirm(replace?"Replace the published roster for "+date+" only? Every other date stays available.":"Publish approved player photos and details for "+date+"? Earlier dates stay available."))return;
   const out=output(1536),image=out.toDataURL("image/jpeg",.9);out.width=out.height=1;
   pending={date,image,index:addHistory(current,date)};
   await draftSave(false).catch(()=>{});
+  if(!owner()||!editing||serial!==loadSerial||version!==revision||!pending)return;
   for(const id of ["rr-download-date","rr-download-index","rr-upload"])q("#"+id).hidden=false;
-  say("Prepared "+date+". Download the Dated Roster and History Index, then upload both to GitHub in one commit.");
+  say("Prepared "+date+". Download the Dated Roster and History Index, then upload both to GitHub in one commit. After deployment, open Public View to check.");
  }catch(_){say("Could not safely read publication history. Refresh and retry; older records were not changed.");}
  finally{button.disabled=false;}
 };

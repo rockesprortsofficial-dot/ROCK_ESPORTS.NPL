@@ -816,7 +816,7 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
   if(loading)return loading;
   if(!css){css=document.createElement("link");css.rel="stylesheet";css.href="./roster/roster.css?v=4";document.head.append(css);}
   loading=new Promise((resolve,reject)=>{
-   const script=document.createElement("script");script.src="./roster/roster.js?v=4";
+   const script=document.createElement("script");script.src="./roster/roster.js?v=5";
    script.onload=function(){if(typeof window.rockRosterOpenEditor==="function")resolve();else{script.remove();reject(new Error("Roster initialization failed"));}};
    script.onerror=function(){script.remove();reject(new Error("Roster script could not load"));};
    document.head.append(script);
@@ -874,7 +874,7 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
  <p class="rr-status" id="rr-status" role="status" aria-live="polite">Loading roster editor…</p>
   <div id="rr-editor" class="rr-editor" hidden>
    <div class="rr-grid rr-date-controls"><label>Roster Date<input id="rr-date" type="date"></label><label>Saved draft dates<select id="rr-draft-dates"><option value="">Choose saved date</option></select></label><div class="rr-controls rr-wide"><button type="button" id="rr-open-date" class="rr-primary">Open / Create Date</button><button type="button" id="rr-today">Today</button></div></div>
-   <p class="rr-note">New dates start empty. Current draft is saved locally before switching dates.</p>
+   <p class="rr-note">New dates start empty. Drafts autosave on this device; choose a saved date to reopen it.</p>
    <div class="rr-grid"><label class="rr-wide">Poster Title<input id="rr-title" maxlength="70" value="ROAD TO PMNC 2027"></label></div>
    <div id="rr-tabs" class="rr-tabs" role="tablist" aria-label="Choose player"></div>
    <div class="rr-grid">
