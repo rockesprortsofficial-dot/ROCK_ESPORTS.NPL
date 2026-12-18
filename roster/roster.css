@@ -1,21 +1,24 @@
-#official-team-roster[hidden],#official-team-roster [hidden]{display:none!important}
-#official-team-roster{scroll-margin-top:85px}
-#official-team-roster .rr-stage{background:#051122;border:1px solid #2b6497;border-radius:12px;overflow:hidden}
-#official-team-roster .rr-stage img,#official-team-roster .rr-stage canvas{display:block;width:100%;height:auto;aspect-ratio:1536/866;object-fit:contain}
-#official-team-roster .rr-status{color:#a9d6f3;font-size:13px;margin:10px 0;line-height:1.6}
-#official-team-roster .rr-controls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-#official-team-roster .rr-controls button,#official-team-roster .rr-controls a,#official-team-roster .rr-tabs button{display:inline-flex;justify-content:center;align-items:center;padding:11px 15px;min-height:44px;background:#102a47;border:1px solid #3585ad;border-radius:8px;color:#ecfaff;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none}
-#official-team-roster .rr-controls button:disabled{opacity:.45;cursor:not-allowed}
-#official-team-roster .rr-controls .rr-primary,#official-team-roster .rr-tabs button[aria-selected=true]{background:#08639d;border-color:#5adcff;color:#fff}
-#official-team-roster .rr-editor{padding:16px;background:#081b31;border:1px solid #2c567b;border-radius:12px}
-#official-team-roster .rr-tabs{display:flex;overflow-x:auto;gap:6px;padding:6px 0 12px}
-#official-team-roster .rr-tabs button{flex-shrink:0}
-#official-team-roster .rr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-#official-team-roster label{display:flex;flex-direction:column;min-width:0;gap:6px;color:#d5e9fb;font-size:14px;font-weight:700}
-#official-team-roster input:not([type=range]),#official-team-roster select{width:100%;min-width:0;box-sizing:border-box;background:#07121f;border:1px solid #3b698b;border-radius:7px;color:#fff;padding:11px;font:16px Arial,sans-serif}
-#official-team-roster input[type=range]{width:100%;accent-color:#40c7ff}
-#official-team-roster .rr-wide{grid-column:1/-1}
-#official-team-roster .rr-note{color:#b7cce0;font-size:13px;line-height:1.5}
-@media(max-width:580px){#official-team-roster .rr-grid{grid-template-columns:1fr}#official-team-roster .rr-editor{padding:12px}}
+:is(#official-team-roster,#rr-admin)[hidden],:is(#official-team-roster,#rr-admin) [hidden]{display:none!important}
+:is(#official-team-roster,#rr-admin){scroll-margin-top:85px}
+:is(#official-team-roster,#rr-admin) .rr-stage{background:#051122;border:1px solid #2b6497;border-radius:12px;overflow:hidden}
+:is(#official-team-roster,#rr-admin) .rr-stage img,:is(#official-team-roster,#rr-admin) .rr-stage canvas{display:block;width:100%;height:auto;aspect-ratio:1536/866;object-fit:contain}
+:is(#official-team-roster,#rr-admin) .rr-status{color:#a9d6f3;font-size:13px;margin:10px 0;line-height:1.6}
+:is(#official-team-roster,#rr-admin) .rr-controls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+:is(#official-team-roster,#rr-admin) .rr-controls button,:is(#official-team-roster,#rr-admin) .rr-controls a,:is(#official-team-roster,#rr-admin) .rr-tabs button{display:inline-flex;justify-content:center;align-items:center;padding:11px 15px;min-height:44px;background:#102a47;border:1px solid #3585ad;border-radius:8px;color:#ecfaff;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none}
+:is(#official-team-roster,#rr-admin) .rr-controls button:disabled{opacity:.45;cursor:not-allowed}
+:is(#official-team-roster,#rr-admin) .rr-controls .rr-primary,:is(#official-team-roster,#rr-admin) .rr-tabs button[aria-selected=true]{background:#08639d;border-color:#5adcff;color:#fff}
+:is(#official-team-roster,#rr-admin) .rr-editor{padding:16px;background:#081b31;border:1px solid #2c567b;border-radius:12px}
+:is(#official-team-roster,#rr-admin) .rr-tabs{display:flex;overflow-x:auto;gap:6px;padding:6px 0 12px}
+:is(#official-team-roster,#rr-admin) .rr-tabs button{flex-shrink:0}
+:is(#official-team-roster,#rr-admin) .rr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+:is(#official-team-roster,#rr-admin) label{display:flex;flex-direction:column;min-width:0;gap:6px;color:#d5e9fb;font-size:14px;font-weight:700}
+:is(#official-team-roster,#rr-admin) input:not([type=range]),:is(#official-team-roster,#rr-admin) select{width:100%;min-width:0;box-sizing:border-box;background:#07121f;border:1px solid #3b698b;border-radius:7px;color:#fff;padding:11px;font:16px Arial,sans-serif}
+:is(#official-team-roster,#rr-admin) input[type=range]{width:100%;accent-color:#40c7ff}
+:is(#official-team-roster,#rr-admin) .rr-wide{grid-column:1/-1}
+:is(#official-team-roster,#rr-admin) .rr-note{color:#b7cce0;font-size:13px;line-height:1.5}
+@media(max-width:580px){:is(#official-team-roster,#rr-admin) .rr-grid{grid-template-columns:1fr}:is(#official-team-roster,#rr-admin) .rr-editor{padding:12px}}
 @font-face{font-family:RosterCondensed;src:url("./roster-bold.woff") format("woff");font-weight:700;font-style:normal;font-display:swap}
 @font-face{font-family:RosterCondensed;src:url("./roster-italic.woff") format("woff");font-weight:700;font-style:italic;font-display:swap}
+
+/* Roster has its own local save and publication controls. */
+#rr-admin.active ~ .savebar{display:none}

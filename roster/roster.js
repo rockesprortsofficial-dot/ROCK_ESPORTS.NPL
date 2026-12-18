@@ -2,8 +2,9 @@
 (function(){
 "use strict";
 const section=document.getElementById("official-team-roster");
-if(!section)return;
-const q=s=>section.querySelector(s);
+const panel=document.getElementById("rr-admin");
+if(!section||!panel)return;
+const q=s=>panel.querySelector(s)||section.querySelector(s);
 const URLBASE=new URL("./roster/",location.href);
 const MASTER=new URL("master.webp",URLBASE).href;
 const PUBLISHED=new URL("published.json",URLBASE).href;
@@ -29,18 +30,18 @@ const cards=[
 ];
 const blank=()=>({version:1,title:initialTitle,players:defaults.map(a=>({name:a[0],pubg:a[1],uid:a[2],role:a[3],photo:null,empty:false,zoom:1,x:0,y:0}))});
 let state=blank(),active=0,master=null,photos=Array(6).fill(null),editing=false,ready=false,restored=false,loadSerial=0,photoBusy=0;
-const canvas=q("#rr-canvas"),pub=q("#rr-public"),status=q("#rr-status"),ui=q("#rr-editor"),edit=q("#rr-edit");
+const canvas=q("#rr-canvas"),pub=q("#rr-public"),status=q("#rr-status"),ui=q("#rr-editor");
 const say=(text)=>{status.textContent=text};
 const owner=()=>{const b=document.getElementById("adminNavButton");return !!b&&!b.hidden};
 const loadImage=src=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("Image could not be opened"));im.src=src;});
 const imageOK=s=>typeof s==="string"&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)&&s.length<7000000;
 function ownerChanged(){
- edit.hidden=!owner();
- if(!owner()&&editing){editing=false;ui.hidden=true;canvas.hidden=true;pub.hidden=false;loadSerial++;state=blank();photos.fill(null);restored=false;say("Public roster");publicLoad();}
+ if(!owner()&&editing){editing=false;ui.hidden=true;canvas.hidden=true;loadSerial++;state=blank();photos.fill(null);restored=false;say("Owner sign-in required.");}
 }
 const admin=document.getElementById("adminNavButton");
 if(admin)new MutationObserver(ownerChanged).observe(admin,{attributes:true,attributeFilter:["hidden"]});
 ownerChanged();
+let publicLoading=null;
 async function publicLoad(){
  pub.src=MASTER;q("#rr-caption").textContent="Design preview • Example player details";
  try{
@@ -48,11 +49,11 @@ async function publicLoad(){
    if(!resp.ok)throw new Error("Could not load publication");
    const data=await resp.json();
    if(data.version===1&&data.sample===false&&imageOK(data.image)){
-     await loadImage(data.image);pub.src=data.image;if(!editing)q("#rr-caption").textContent="Official published team roster";
+     await loadImage(data.image);pub.src=data.image;q("#rr-caption").textContent="Official published team roster";
    }
- }catch(e){if(!editing)q("#rr-caption").textContent="Design preview • Official publication unavailable";}
+ }catch(e){q("#rr-caption").textContent="Design preview • Official publication unavailable";}
 }
-publicLoad();
+window.rockRosterPublicLoad=()=>{if(!publicLoading)publicLoading=publicLoad().finally(()=>{publicLoading=null});return publicLoading;};
 function db(){return new Promise((res,rej)=>{const req=indexedDB.open("rock-official-roster-v1",1);req.onupgradeneeded=()=>req.result.createObjectStore("drafts");req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error);});}
 async function draftRead(){const d=await db();try{return await new Promise((res,rej)=>{const r=d.transaction("drafts","readonly").objectStore("drafts").get("owner");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}finally{d.close()}}
 async function draftSave(){if(!owner()||!editing)return;const d=await db();try{await new Promise((res,rej)=>{const t=d.transaction("drafts","readwrite");t.objectStore("drafts").put(state,"owner");t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});say("Draft saved on this device. Public roster is unchanged.")}finally{d.close()}}
@@ -122,20 +123,20 @@ function sync(){
 }
 q("#rr-tabs").innerHTML=defaults.map((r,i)=>'<button type="button" role="tab" aria-selected="false" data-slot="'+i+'">'+(i+1)+". "+r[3]+"</button>").join("");
 q("#rr-tabs").addEventListener("click",e=>{const b=e.target.closest("[data-slot]");if(b&&editing&&owner()){active=+b.dataset.slot;sync();}});
-edit.onclick=async()=>{
- if(!owner())return;const serial=++loadSerial;
- edit.disabled=true;
+window.rockRosterOpenEditor=async()=>{
+ if(!owner()||!document.getElementById("adminOverlay").classList.contains("open"))return;const serial=++loadSerial;
+ say("Loading roster editor…");
  try{
   master=master||await loadImage(MASTER);
   if(document.fonts){try{await Promise.all([document.fonts.load("700 30px RosterCondensed"),document.fonts.load("italic 700 30px RosterCondensed")]);}catch(_){}}
   if(serial!==loadSerial||!owner())return;
-  editing=true;ui.hidden=false;pub.hidden=true;canvas.hidden=false;q("#rr-caption").textContent="Owner live preview • changes are private until published";
+  editing=true;ui.hidden=false;canvas.hidden=false;
   if(!restored){restored=true;try{const saved=await draftRead();if(saved&&serial===loadSerial&&owner())await restore(saved)}catch(_){}}
   sync();draw();say("Live editing ready. Select a player and upload their photograph.");
  }catch(e){say("Could not load the original poster. Please retry.");}
- finally{edit.disabled=false;}
+
 };
-q("#rr-close").onclick=()=>{editing=false;loadSerial++;ui.hidden=true;canvas.hidden=true;pub.hidden=false;publicLoad();say("Public view. Your current draft is kept in memory until reload.");};
+q("#rr-close").onclick=()=>{editing=false;loadSerial++;ui.hidden=true;canvas.hidden=true;if(typeof closeAdmin==="function")closeAdmin();location.hash="official-team-roster";window.rockRosterPublicLoad();};
 for(const k of ["name","pubg","uid","role","zoom","x","y"])q("#rr-"+k).addEventListener("input",e=>{if(!owner()||!editing)return;state.players[active][k]=["zoom","x","y"].includes(k)?+e.target.value:e.target.value;draw();});
 q("#rr-title").oninput=e=>{if(owner()&&editing){state.title=e.target.value;draw()}};
 q("#rr-file").onchange=async e=>{
