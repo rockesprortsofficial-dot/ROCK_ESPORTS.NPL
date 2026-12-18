@@ -118,6 +118,113 @@
     showDialog('Finance report', content);
   }
 
+  // The endpoint must be a verified HTTPS deployment of the read-only bridge.
+  // It is not a Jotform password; no credentials are embedded in this source.
+  const levyEndpoint = 'https://rock-esports-levy-access.royalbull19.chatgpt.site';
+  function showLevy() {
+    const content = element('div');
+    const message = element('p', 'Loading monthly levy…');
+    message.setAttribute('role', 'status');
+    const actions = element('div', '', 'rock-winner-actions');
+    const viewer = element('div', '', 'rock-finance-table');
+    const receipt = element('div');
+    let offset = 0, nextOffset = null, busy = false;
+    let pageController;
+    let receiptController;
+    const objectUrls = new Set();
+    const cleanReceipts = () => {
+      receiptController?.abort();
+      for (const url of objectUrls) URL.revokeObjectURL(url);
+      objectUrls.clear();
+      receipt.replaceChildren();
+    };
+    const refresh = button('Refresh', () => openPage(0));
+    const previous = button('Previous', () => openPage(Math.max(0, offset - 100)));
+    const next = button('Next', () => { if (nextOffset != null) void openPage(nextOffset); });
+    actions.append(refresh, previous, next);
+    content.append(actions, message, viewer, receipt);
+    const dialog = showDialog('Monthly Levy · View Only', content);
+    dialog.addEventListener('close', () => { pageController?.abort(); cleanReceipts(); viewer.replaceChildren(); }, {once:true});
+    function controls() {
+      refresh.disabled = busy;
+      previous.disabled = busy || offset === 0;
+      next.disabled = busy || nextOffset == null;
+    }
+    async function requestLevy(path, signal) {
+      const {data} = await sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('Finance login expired. Sign in again.');
+      const r = await fetch(levyEndpoint + path, {headers:{Authorization:'Bearer ' + token},
+        method:'GET', credentials:'omit', cache:'no-store', redirect:'error', signal});
+      if (!r.ok) {
+        const result = await r.json().catch(() => null);
+        throw new Error(result?.error || 'Levy service unavailable. Try again later.');
+      }
+      return r;
+    }
+    async function openReceipt(row, col, file, trigger) {
+      cleanReceipts();
+      const controller = new AbortController(); receiptController = controller;
+      trigger.disabled = true;
+      const result = element('p', 'Loading payment proof…'); receipt.append(result);
+      try {
+        const params = new URLSearchParams({submission:row.id,field:col.id,file:String(file.index)});
+        const response = await requestLevy('/api/levy/receipt?' + params, controller.signal);
+        const blob = await response.blob();
+        if (!dialog.open || controller.signal.aborted) return;
+        const url = URL.createObjectURL(blob); objectUrls.add(url);
+        const close = button('Close payment proof', cleanReceipts);
+        receipt.replaceChildren(element('h4', file.name), close);
+        if (blob.type.startsWith('image/')) {
+          const image = element('img'); image.src = url; image.alt = 'Payment proof';
+          image.style.cssText = 'display:block;max-width:100%;max-height:55vh;object-fit:contain;margin:12px auto';
+          receipt.append(image);
+        } else if (blob.type === 'application/pdf') {
+          const frame = element('iframe'); frame.src = url; frame.title = 'Payment proof PDF';
+          frame.setAttribute('sandbox',''); frame.style.cssText = 'width:100%;height:55vh;border:0'; receipt.append(frame);
+        } else { receipt.append(element('p','This file cannot be previewed.')); }
+        receipt.scrollIntoView({block:'nearest'});
+      } catch (e) { if (!controller.signal.aborted && dialog.open) result.textContent = e.message; }
+      finally { trigger.disabled = false; }
+    }
+    async function openPage(newOffset) {
+      if (busy || !dialog.open) return;
+      busy = true; controls(); cleanReceipts(); viewer.replaceChildren();
+      message.textContent = 'Loading monthly levy…';
+      pageController?.abort(); const controller = new AbortController(); pageController = controller;
+      try {
+        const response = await requestLevy('/api/levy?offset='+newOffset, controller.signal);
+        const data = await response.json();
+        if (!dialog.open || controller.signal.aborted) return;
+        if (!Array.isArray(data.columns) || !Array.isArray(data.rows)) throw new Error('Invalid levy response.');
+        offset = newOffset; nextOffset = data.nextOffset;
+        if (!data.rows.length) { message.textContent = 'No levy submissions on this page.'; return; }
+        const grid = element('table');
+        const head = grid.createTHead().insertRow();
+        head.append(element('th','Submitted at'));
+        data.columns.forEach(col => head.append(element('th',col.label)));
+        const body = grid.createTBody();
+        data.rows.forEach(row => {
+          const tr = body.insertRow(); tr.append(element('td',row.submittedAt||''));
+          data.columns.forEach(col => {
+            const cell = element('td'); const value = row.values?.[col.id];
+            if (value?.text) cell.append(element('span',String(value.text)));
+            value?.files?.forEach(file => {
+              const trigger = button('View payment proof', () => openReceipt(row,col,file,trigger));
+              trigger.title = String(file.name||'Payment proof'); cell.append(trigger);
+            });
+            tr.append(cell);
+          });
+        });
+        viewer.append(grid);
+        message.textContent = `${offset+1}–${offset+data.rows.length} submissions · Live Jotform · Read only`;
+      } catch (error) {
+        if (!controller.signal.aborted && dialog.open) message.textContent = error.message;
+      } finally {busy = false; controls();}
+    }
+    controls(); void openPage(0);
+  }
+
   function render(rows) {
     report = rows.filter(row => !selectedTournament || row.tournament === selectedTournament);
     const totals = { income: 0, expense: 0, pending: 0 };
@@ -164,10 +271,11 @@
     filter.onchange = () => { selectedTournament = filter.value; render(rows); };
     toolbar.append(button('New transaction', () => editEntry()), field('Tournament report', filter),
       button('Excel report', spreadsheet), button('PDF report', showReport),
-      button('Monthly Levy · View Only', () => {
+      button('Monthly Levy · View Only', showLevy));
+    if (owner) {
+      toolbar.append(button('Jotform Levy Report (Owner)', () => {
         window.open('https://www.jotform.com/table/263514715859063', '_blank', 'noopener,noreferrer');
       }));
-    if (owner) {
       const approval = input('checkbox');
       approval.checked = settings.require_owner_approval;
       approval.onchange = async () => {
