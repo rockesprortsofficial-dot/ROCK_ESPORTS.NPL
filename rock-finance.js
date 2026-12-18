@@ -128,7 +128,7 @@
     const actions = element('div', '', 'rock-winner-actions');
     const viewer = element('div', '', 'rock-finance-table');
     const receipt = element('div');
-    let offset = 0, nextOffset = null, busy = false;
+    let offset = 0, nextOffset = null, busy = false, levyPageReady = false;
     let pageController;
     let receiptController;
     const objectUrls = new Set();
@@ -146,7 +146,7 @@
     const dialog = showDialog('Monthly Levy · View Only', content);
     // Refresh new Jotform records automatically only while the first page is visible.
     const autoRefresh = setInterval(() => {
-      if (dialog.open && !document.hidden && offset === 0 && !busy && !receipt.childElementCount) void openPage(0);
+      if (dialog.open && !document.hidden && offset === 0 && !busy && levyPageReady && !receipt.childElementCount) void openPage(0);
     }, 120000);
     dialog.addEventListener('close', () => { clearInterval(autoRefresh); pageController?.abort(); cleanReceipts(); viewer.replaceChildren(); }, {once:true});
     function controls() {
@@ -194,7 +194,7 @@
     }
     async function openPage(newOffset) {
       if (busy || !dialog.open) return;
-      busy = true; controls(); cleanReceipts(); viewer.replaceChildren();
+      busy = true; levyPageReady = false; controls(); cleanReceipts(); viewer.replaceChildren();
       message.textContent = 'Loading monthly levy…';
       pageController?.abort(); const controller = new AbortController(); pageController = controller;
       try {
@@ -202,7 +202,7 @@
         const data = await response.json();
         if (!dialog.open || controller.signal.aborted) return;
         if (!Array.isArray(data.columns) || !Array.isArray(data.rows)) throw new Error('Invalid levy response.');
-        offset = newOffset; nextOffset = data.nextOffset;
+        offset = newOffset; nextOffset = data.nextOffset; levyPageReady = true;
         if (!data.rows.length) { message.textContent = 'No levy submissions on this page.'; return; }
         const grid = element('table');
         const head = grid.createTHead().insertRow();
