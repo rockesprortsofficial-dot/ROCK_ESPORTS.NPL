@@ -801,9 +801,9 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
 <section id="official-team-roster" class="section" hidden aria-label="Official Team Roster">
  <div class="container">
   <div class="head"><div><h2><span>OFFICIAL TEAM</span> ROSTER</h2></div></div>
+  <div class="rr-history" id="rr-public-history" hidden><label for="rr-public-date">Roster date</label><select id="rr-public-date" aria-label="Choose a published roster date"></select></div>
   <div class="rr-stage">
    <img id="rr-public" width="1536" height="866" decoding="async" alt="ROCK ESPORTS Nepal six-player Himalayan roster">
-   <img id="rr-chest-patch" width="1536" height="866" aria-hidden="true" alt="" hidden>
   </div>
   <p class="rr-status" id="rr-caption">Loading roster…</p>
  </div>
@@ -814,9 +814,9 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
  let loading=null,css=null;
  function loadRoster(){
   if(loading)return loading;
-  if(!css){css=document.createElement("link");css.rel="stylesheet";css.href="./roster/roster.css?v=3";document.head.append(css);}
+  if(!css){css=document.createElement("link");css.rel="stylesheet";css.href="./roster/roster.css?v=4";document.head.append(css);}
   loading=new Promise((resolve,reject)=>{
-   const script=document.createElement("script");script.src="./roster/roster.js?v=3";
+   const script=document.createElement("script");script.src="./roster/roster.js?v=4";
    script.onload=function(){if(typeof window.rockRosterOpenEditor==="function")resolve();else{script.remove();reject(new Error("Roster initialization failed"));}};
    script.onerror=function(){script.remove();reject(new Error("Roster script could not load"));};
    document.head.append(script);
@@ -873,6 +873,8 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
  <div class="rr-stage"><canvas id="rr-canvas" width="1536" height="866" hidden aria-label="Editable live poster preview"></canvas></div>
  <p class="rr-status" id="rr-status" role="status" aria-live="polite">Loading roster editor…</p>
   <div id="rr-editor" class="rr-editor" hidden>
+   <div class="rr-grid rr-date-controls"><label>Roster Date<input id="rr-date" type="date"></label><label>Saved draft dates<select id="rr-draft-dates"><option value="">Choose saved date</option></select></label><div class="rr-controls rr-wide"><button type="button" id="rr-open-date" class="rr-primary">Open / Create Date</button><button type="button" id="rr-today">Today</button></div></div>
+   <p class="rr-note">New dates start empty. Current draft is saved locally before switching dates.</p>
    <div class="rr-grid"><label class="rr-wide">Poster Title<input id="rr-title" maxlength="70" value="ROAD TO PMNC 2027"></label></div>
    <div id="rr-tabs" class="rr-tabs" role="tablist" aria-label="Choose player"></div>
    <div class="rr-grid">
@@ -886,13 +888,13 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
     <label>Move photo left / right<input id="rr-x" type="range" min="-160" max="160" step="1" value="0"></label>
     <label>Move photo up / down<input id="rr-y" type="range" min="-180" max="180" step="1" value="0"></label>
    </div>
-   <div class="rr-controls"><button type="button" id="rr-reset">Reset selected player</button><button type="button" id="rr-clear" hidden>Clear optional slot</button></div>
+   <div class="rr-controls"><button type="button" id="rr-reset">Clear selected player</button></div>
    <div class="rr-controls"><button type="button" id="rr-save" class="rr-primary">Save Draft</button><button type="button" id="rr-backup">Download Backup</button><button type="button" id="rr-close">Public View</button></div>
    <label>Restore draft backup<input id="rr-restore" type="file" accept=".json,application/json"></label>
    <div class="rr-controls"><button type="button" data-export="1920:png">Full HD PNG</button><button type="button" data-export="1920:jpg">Full HD JPG</button><button type="button" data-export="3840:png">4K PNG</button><button type="button" data-export="3840:jpg">4K JPG</button></div>
    <p class="rr-note">Drafts and photos stay on this device. Exports use Full HD or 4K dimensions. Use a transparent PNG for a cutout portrait; standard photos are cropped inside the frame.</p>
-   <div class="rr-controls"><button type="button" id="rr-publish" class="rr-primary">Prepare &amp; Publish</button><a id="rr-upload" hidden target="_blank" rel="noopener noreferrer">Open GitHub to upload publication</a></div>
-   <p class="rr-note">Publishing uses GitHub Pages, not Supabase. The owner must commit the downloaded published.json in the roster folder. The public poster updates after GitHub Pages deploys.</p>
+   <div class="rr-controls"><button type="button" id="rr-publish" class="rr-primary">Prepare Publication</button><button type="button" id="rr-download-date" hidden>Download Dated Roster</button><button type="button" id="rr-download-index" hidden>Download History Index</button><a id="rr-upload" hidden target="_blank" rel="noopener noreferrer">Open GitHub to publish</a></div>
+   <p class="rr-note" id="rr-publish-note">Publish both the dated roster file and published.json together in GitHub's roster folder. Older published dates stay available. Only the chosen date is downloaded by visitors. No Supabase upload.</p>
   </div>
 </div>
 <div id="general" class="edit-section active"><div class="form-grid"><div class="field full"><label>Website Top Banner — Owner can upload / replace photo</label><input id="fBanner" type="file" accept="image/*"><button id="uploadBannerImageKit" type="button" class="module-btn">UPLOAD BANNER TO IMAGEKIT</button><label for="fBannerImageKit">ImageKit banner link</label><input id="fBannerImageKit" type="url" placeholder="https://ik.imagekit.io/…"><button id="applyBannerImageKit" type="button" class="module-btn">PREVIEW IMAGEKIT BANNER</button><small id="bannerImageKitStatus" role="status"></small><small class="hint">Admin / Edit → General → Website Top Banner → choose photo → SAVE ALL CHANGES. The new photo appears at the top of the public website.</small><div class="photo-line"><img id="bannerPreview" class="photo-preview" style="width:180px;height:80px;border-radius:9px" alt="Banner preview"><button type="button" class="photo-remove" onclick="removeBanner()">Remove Banner</button></div></div><div class="field full"><label for="fLevyFormUrl">LEVY · Jotform Publish Link</label><input id="fLevyFormUrl" type="url" placeholder="https://form.jotform.com/123456789012345"><small>Paste the form link from Jotform → Publish. Clear this field to hide the form.</small></div><div class="field full"><label>Home Description</label><textarea id="fHero"></textarea></div><div class="field full"><label>About ROCK ESPORTS</label><textarea id="fAbout"></textarea></div></div></div>
