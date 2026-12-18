@@ -7,6 +7,7 @@ if(!section||!panel)return;
 const q=s=>panel.querySelector(s)||section.querySelector(s);
 const URLBASE=new URL("./roster/",location.href);
 const MASTER=new URL("master.webp",URLBASE).href;
+const PATCH=new URL("chest-patch.webp",URLBASE).href;
 const PUBLISHED=new URL("published.json",URLBASE).href;
 const UPLOAD="https://github.com/rockesprortsofficial-dot/ROCK_ESPORTS.NPL/upload/main/roster";
 const W=1536,H=866;
@@ -29,27 +30,27 @@ const cards=[
 {l:1275,r:1516,head:[1338,1454],role:[1369,1483],name:[1291,1500],pubg:[1317,1503],uid:[1300,1501],color:"#d771ff"}
 ];
 const blank=()=>({version:1,title:initialTitle,players:defaults.map(a=>({name:a[0],pubg:a[1],uid:a[2],role:a[3],photo:null,empty:false,zoom:1,x:0,y:0}))});
-let state=blank(),active=0,master=null,photos=Array(6).fill(null),editing=false,ready=false,restored=false,loadSerial=0,photoBusy=0;
+let state=blank(),active=0,master=null,photos=Array(6).fill(null),beforeCutout=Array(6).fill(null),cutoutBusy=false,editing=false,ready=false,restored=false,loadSerial=0,photoBusy=0;
 const canvas=q("#rr-canvas"),pub=q("#rr-public"),status=q("#rr-status"),ui=q("#rr-editor");
 const say=(text)=>{status.textContent=text};
 const owner=()=>{const b=document.getElementById("adminNavButton");return !!b&&!b.hidden};
 const loadImage=src=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("Image could not be opened"));im.src=src;});
 const imageOK=s=>typeof s==="string"&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)&&s.length<7000000;
 function ownerChanged(){
- if(!owner()&&editing){editing=false;ui.hidden=true;canvas.hidden=true;loadSerial++;state=blank();photos.fill(null);restored=false;say("Owner sign-in required.");}
+ if(!owner()&&editing){editing=false;ui.hidden=true;canvas.hidden=true;loadSerial++;state=blank();photos.fill(null);beforeCutout.fill(null);restored=false;say("Owner sign-in required.");}
 }
 const admin=document.getElementById("adminNavButton");
 if(admin)new MutationObserver(ownerChanged).observe(admin,{attributes:true,attributeFilter:["hidden"]});
 ownerChanged();
 let publicLoading=null;
 async function publicLoad(){
- pub.src=MASTER;q("#rr-caption").textContent="Design preview • Example player details";
+ pub.src=MASTER;const overlay=q("#rr-chest-patch");overlay.src=PATCH;overlay.hidden=false;q("#rr-caption").textContent="Design preview • Example player details";
  try{
    const resp=await fetch(PUBLISHED,{cache:"no-cache"});
    if(!resp.ok)throw new Error("Could not load publication");
    const data=await resp.json();
    if(data.version===1&&data.sample===false&&imageOK(data.image)){
-     await loadImage(data.image);pub.src=data.image;q("#rr-caption").textContent="Official published team roster";
+     await loadImage(data.image);pub.src=data.image;overlay.hidden=true;q("#rr-caption").textContent="Official published team roster";
    }
  }catch(e){q("#rr-caption").textContent="Design preview • Official publication unavailable";}
 }
@@ -63,7 +64,7 @@ function validate(s){
  const safe=(v,n)=>typeof v==="string"?v.slice(0,n):"";
  return {version:1,title:safe(s.title,70)||initialTitle,players:s.players.map(p=>({name:safe(p.name,60),pubg:safe(p.pubg,60),uid:safe(p.uid,24),role:safe(p.role,24),photo:imageOK(p.photo)?p.photo:null,empty:p.empty===true,zoom:bounded(p.zoom,0.45,3,1),x:bounded(p.x,-160,160,0),y:bounded(p.y,-180,180,0)}))};
 }
-async function restore(s){const next=validate(s);const imgs=await Promise.all(next.players.map(async p=>{if(!p.photo)return null;try{return await loadImage(p.photo)}catch(e){p.photo=null;return null}}));if(!editing||!owner())return;state=next;photos=imgs;sync();draw();}
+async function restore(s){const next=validate(s);const imgs=await Promise.all(next.players.map(async p=>{if(!p.photo)return null;try{return await loadImage(p.photo)}catch(e){p.photo=null;return null}}));if(!editing||!owner())return;state=next;photos=imgs;beforeCutout.fill(null);sync();draw();}
 function patch(c,x,y,w,h,top="#07101c",bottom="#02070d"){const g=c.createLinearGradient(0,y,0,y+h);g.addColorStop(0,top);g.addColorStop(1,bottom);c.fillStyle=g;c.fillRect(x,y,w,h);}
 function type(c,value,x,y,w,h,{size=30,color="#fff",italic=true,outline=true,stretch=1,metal=false}={}){
  c.save();c.translate(x+w/2,y+h/2);c.textAlign="center";c.textBaseline="middle";c.font=(italic?"italic ":"")+"700 "+size+"px RosterCondensed, Arial, sans-serif";
@@ -119,6 +120,9 @@ function sync(){
  q("#rr-file").value="";
  q("#rr-photo-note").textContent=p.empty?"Optional slot is empty":p.photo?"Custom photo selected":"Original example photo";
  q("#rr-clear").hidden=active!==5;
+ q("#rr-remove-bg").disabled=!p.photo||cutoutBusy;
+ q("#rr-remove-plain").disabled=!p.photo||cutoutBusy;
+ q("#rr-undo-bg").disabled=!beforeCutout[active]||cutoutBusy;
  q("#rr-tabs").querySelectorAll("button").forEach((b,i)=>b.setAttribute("aria-selected",String(i===active)));
 }
 q("#rr-tabs").innerHTML=defaults.map((r,i)=>'<button type="button" role="tab" aria-selected="false" data-slot="'+i+'">'+(i+1)+". "+r[3]+"</button>").join("");
@@ -127,7 +131,7 @@ window.rockRosterOpenEditor=async()=>{
  if(!owner()||!document.getElementById("adminOverlay").classList.contains("open"))return;const serial=++loadSerial;
  say("Loading roster editor…");
  try{
-  master=master||await loadImage(MASTER);
+  if(!master){const [base,patch]=await Promise.all([loadImage(MASTER),loadImage(PATCH)]);master=document.createElement("canvas");master.width=W;master.height=H;const ctx=master.getContext("2d");ctx.drawImage(base,0,0,W,H);ctx.drawImage(patch,0,0,W,H);}
   if(document.fonts){try{await Promise.all([document.fonts.load("700 30px RosterCondensed"),document.fonts.load("italic 700 30px RosterCondensed")]);}catch(_){}}
   if(serial!==loadSerial||!owner())return;
   editing=true;ui.hidden=false;canvas.hidden=false;
@@ -151,12 +155,68 @@ q("#rr-file").onchange=async e=>{
  // PNG keeps transparent cutouts; other photos are compact JPEG.
  const data=cv.toDataURL(f.type==="image/png"?"image/png":"image/jpeg",.88);const local=await loadImage(data);
  if(serial!==loadSerial||!owner()||!editing||ticket!==photoBusy)return;
- p.photo=data;p.empty=false;p.zoom=1;p.x=0;p.y=0;photos[i]=local;if(i===active)sync();draw();say("Photo updated in the live poster.");
+ beforeCutout[i]=null;p.photo=data;p.empty=false;p.zoom=1;p.x=0;p.y=0;photos[i]=local;if(i===active)sync();draw();say("Photo updated in the live poster.");
  }catch(e){say("This image format could not be opened. Try JPG or PNG (iPhone: use Most Compatible camera format).");}
  finally{URL.revokeObjectURL(url);}
 };
-q("#rr-reset").onclick=()=>{if(!owner()||!editing)return;photoBusy++;state.players[active]=blank().players[active];photos[active]=null;sync();draw();};
-q("#rr-clear").onclick=()=>{if(!owner()||!editing||active!==5)return;photoBusy++;state.players[5]={name:"",pubg:"",uid:"",role:"OPTIONAL",photo:null,empty:true,zoom:1,x:0,y:0};photos[5]=null;sync();draw();};
+/* Only the sandboxed cutout frame loads the AI runtime. The main site never imports third-party code. */
+let cutoutFrame=null,frameReady=null;
+function readyCutoutFrame(){
+ if(frameReady)return frameReady;
+ frameReady=new Promise((resolve,reject)=>{
+  const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts");frame.setAttribute("aria-hidden","true");frame.hidden=true;frame.src=new URL("cutout.html",URLBASE).href;
+  cutoutFrame=frame;
+  const clean=()=>{clearTimeout(timer);window.removeEventListener("message",listen);};
+  const listen=e=>{if(e.source===frame.contentWindow&&e.origin==="null"&&e.data?.type==="ROCK_CUTOUT_READY"){clean();resolve(frame);}};
+  const timer=setTimeout(()=>{clean();frame.remove();cutoutFrame=null;frameReady=null;reject(Error("AI cutout unavailable"));},12000);
+  window.addEventListener("message",listen);document.body.append(frame);
+ });
+ return frameReady;
+}
+async function aiCutout(data){
+ const frame=await readyCutoutFrame();const id=String(Date.now())+"-"+Math.random();
+ return new Promise((resolve,reject)=>{
+  const clean=()=>{clearTimeout(timer);window.removeEventListener("message",listen);};
+  const listen=e=>{if(e.source!==frame.contentWindow||e.origin!=="null"||e.data?.type!=="ROCK_CUTOUT_DONE"||e.data.id!==id)return;clean();if(imageOK(e.data.photo))resolve(e.data.photo);else reject(Error("AI could not isolate the person."));};
+  const timer=setTimeout(()=>{clean();frame.remove();cutoutFrame=null;frameReady=null;reject(Error("AI model timed out"));},90000);
+  window.addEventListener("message",listen);frame.contentWindow.postMessage({type:"ROCK_CUTOUT",id,photo:data},"*");
+ });
+}
+/* Offline fallback: remove a dominant, edge-connected, approximately solid backdrop. */
+function plainCutout(im){
+ const cv=document.createElement("canvas");cv.width=im.width;cv.height=im.height;const cx=cv.getContext("2d");cx.drawImage(im,0,0);
+ const w=cv.width,h=cv.height,n=w*h,frame=cx.getImageData(0,0,w,h),d=frame.data;
+ const pts=[[2,2],[w-3,2],[2,h-3],[w-3,h-3],[Math.round(w/2),2],[2,Math.round(h/2)],[w-3,Math.round(h/2)]].map(([x,y])=>{const j=(Math.max(0,Math.min(h-1,y))*w+Math.max(0,Math.min(w-1,x)))*4;return [d[j],d[j+1],d[j+2]]});
+ const dist=(r,g,b,c)=>Math.sqrt((r-c[0])**2+(g-c[1])**2+(b-c[2])**2);
+ const cluster=pts.map(p=>({p,near:pts.filter(q=>dist(q[0],q[1],q[2],p)<55)})).sort((a,b)=>b.near.length-a.near.length)[0];
+ if(cluster.near.length<3)throw Error("Background is not plain enough. Try AI removal.");
+ const color=[0,1,2].map(i=>cluster.near.reduce((a,p)=>a+p[i],0)/cluster.near.length);
+ const visited=new Uint8Array(n),queue=new Int32Array(n);let head=0,tail=0;
+ const add=i=>{if(i<0||i>=n||visited[i])return;visited[i]=1;const k=i*4;if(d[k+3]<15||dist(d[k],d[k+1],d[k+2],color)<65)queue[tail++]=i;};
+ for(let x=0;x<w;x++){add(x);add((h-1)*w+x)}for(let y=0;y<h;y++){add(y*w);add(y*w+w-1)}
+ while(head<tail){const i=queue[head++],x=i%w;if(x>0)add(i-1);if(x<w-1)add(i+1);add(i-w);add(i+w);}
+ if(tail/n<.06||tail/n>.88)throw Error("Background could not be isolated safely. Try AI removal.");
+ for(let k=0;k<tail;k++)d[queue[k]*4+3]=0;
+ cx.putImageData(frame,0,0);const data=cv.toDataURL("image/png");cv.width=cv.height=1;return data;
+}
+async function removeBackground(useAI){
+ if(!owner()||!editing||cutoutBusy)return;
+ const i=active,p=state.players[i],im=photos[i],initial=p.photo,serial=loadSerial,ticket=++photoBusy;if(!initial||!im)return;
+ cutoutBusy=true;sync();say(useAI?"Preparing AI cutout. First use downloads the vision runtime; no photo upload.":"Removing plain background on this device…");
+ try{
+  const data=useAI?await aiCutout(initial):plainCutout(im);
+  const next=await loadImage(data);
+  if(!owner()||!editing||serial!==loadSerial||ticket!==photoBusy||state.players[i]!==p||p.photo!==initial)return;
+  if(!beforeCutout[i])beforeCutout[i]=initial;
+  p.photo=data;photos[i]=next;draw();say("Background removed. Check the preview and use Undo if necessary.");
+ }catch(e){say(useAI?"AI cutout unavailable or could not recognize a person. Try Remove Plain Background or upload a transparent PNG.":e.message);}
+ finally{cutoutBusy=false;if(owner()&&editing)sync();}
+}
+q("#rr-remove-bg").onclick=()=>removeBackground(true);
+q("#rr-remove-plain").onclick=()=>removeBackground(false);
+q("#rr-undo-bg").onclick=async()=>{if(!owner()||!editing||cutoutBusy)return;const i=active,old=beforeCutout[i],p=state.players[i],serial=loadSerial,ticket=++photoBusy;if(!old)return;try{const im=await loadImage(old);if(!owner()||!editing||serial!==loadSerial||ticket!==photoBusy||state.players[i]!==p)return;p.photo=old;photos[i]=im;beforeCutout[i]=null;sync();draw();say("Original photo restored.");}catch(_){say("Please upload the original photo again.");}};
+q("#rr-reset").onclick=()=>{if(!owner()||!editing)return;photoBusy++;state.players[active]=blank().players[active];photos[active]=null;beforeCutout[active]=null;sync();draw();};
+q("#rr-clear").onclick=()=>{if(!owner()||!editing||active!==5)return;photoBusy++;state.players[5]={name:"",pubg:"",uid:"",role:"OPTIONAL",photo:null,empty:true,zoom:1,x:0,y:0};photos[5]=null;beforeCutout[5]=null;sync();draw();};
 q("#rr-save").onclick=()=>draftSave().catch(()=>say("Local draft could not be saved. Use Download Backup instead."));
 function download(blob,name){const a=document.createElement("a");const url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 q("#rr-backup").onclick=()=>{if(owner()&&editing)download(new Blob([JSON.stringify(state)],{type:"application/json"}),"rock-roster-draft.json")};

@@ -803,6 +803,7 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
   <div class="head"><div><h2><span>OFFICIAL TEAM</span> ROSTER</h2></div></div>
   <div class="rr-stage">
    <img id="rr-public" width="1536" height="866" decoding="async" alt="ROCK ESPORTS Nepal six-player Himalayan roster">
+   <img id="rr-chest-patch" width="1536" height="866" aria-hidden="true" alt="" hidden>
   </div>
   <p class="rr-status" id="rr-caption">Loading roster…</p>
  </div>
@@ -813,9 +814,9 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
  let loading=null,css=null;
  function loadRoster(){
   if(loading)return loading;
-  if(!css){css=document.createElement("link");css.rel="stylesheet";css.href="./roster/roster.css?v=2";document.head.append(css);}
+  if(!css){css=document.createElement("link");css.rel="stylesheet";css.href="./roster/roster.css?v=3";document.head.append(css);}
   loading=new Promise((resolve,reject)=>{
-   const script=document.createElement("script");script.src="./roster/roster.js?v=2";
+   const script=document.createElement("script");script.src="./roster/roster.js?v=3";
    script.onload=function(){if(typeof window.rockRosterOpenEditor==="function")resolve();else{script.remove();reject(new Error("Roster initialization failed"));}};
    script.onerror=function(){script.remove();reject(new Error("Roster script could not load"));};
    document.head.append(script);
@@ -876,6 +877,7 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
    <div id="rr-tabs" class="rr-tabs" role="tablist" aria-label="Choose player"></div>
    <div class="rr-grid">
     <label class="rr-wide">Player photo<input type="file" id="rr-file" accept="image/*"><small id="rr-photo-note"></small></label>
+    <div class="rr-wide"><div class="rr-controls"><button type="button" id="rr-remove-bg" disabled>Remove Background (AI)</button><button type="button" id="rr-remove-plain" disabled>Remove Plain Background</button><button type="button" id="rr-undo-bg" disabled>Undo Background Removal</button></div><p class="rr-note">AI only downloads the model when requested; the portrait is processed in your browser. Plain background removal works offline. Review the cutout before publishing.</p></div>
     <label>Real Name<input id="rr-name" maxlength="60" autocomplete="off"></label>
     <label>PUBG Name<input id="rr-pubg" maxlength="60" autocomplete="off"></label>
     <label>UID<input id="rr-uid" inputmode="numeric" maxlength="24" autocomplete="off"></label>
