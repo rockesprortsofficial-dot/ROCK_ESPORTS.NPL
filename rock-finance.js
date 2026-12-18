@@ -144,17 +144,22 @@
     actions.append(refresh, previous, next);
     content.append(actions, message, viewer, receipt);
     const dialog = showDialog('Monthly Levy · View Only', content);
-    dialog.addEventListener('close', () => { pageController?.abort(); cleanReceipts(); viewer.replaceChildren(); }, {once:true});
+    // Refresh new Jotform records automatically only while the first page is visible.
+    const autoRefresh = setInterval(() => {
+      if (dialog.open && !document.hidden && offset === 0 && !busy && !receipt.childElementCount) void openPage(0);
+    }, 120000);
+    dialog.addEventListener('close', () => { clearInterval(autoRefresh); pageController?.abort(); cleanReceipts(); viewer.replaceChildren(); }, {once:true});
     function controls() {
       refresh.disabled = busy;
       previous.disabled = busy || offset === 0;
       next.disabled = busy || nextOffset == null;
     }
     async function requestLevy(path, signal) {
-      const {data} = await sb.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) throw new Error('Finance login expired. Sign in again.');
-      const r = await fetch(levyEndpoint + path, {headers:{Authorization:'Bearer ' + token},
+      // One tiny signed permission ticket per request; no levy records pass through Supabase.
+      const {data: permit,error} = await sb.rpc('rock_levy_permit',{p_path:path});
+      if (error || typeof permit !== 'string') throw new Error('Finance permission is unavailable or expired. Sign in again.');
+      if (signal?.aborted) throw new DOMException('Request cancelled','AbortError');
+      const r = await fetch(levyEndpoint + path, {headers:{Authorization:'Bearer ' + permit},
         method:'GET', credentials:'omit', cache:'no-store', redirect:'error', signal});
       if (!r.ok) {
         const result = await r.json().catch(() => null);
