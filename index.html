@@ -667,7 +667,7 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
 
 <div class="container"><div id="rockFestivalBar" class="rock-festival-bar" aria-label="ROCK ESPORTS festival greeting banner"><div id="rockFestivalTrack" class="rock-festival-track"><div class="rock-festival-item"><img class="rock-festival-flag" src="./assets/startup-media/62c4b7d4d02b6717ca3d.jpeg" alt="ROCK ESPORTS waving flag"><span class="rock-festival-title">ROCK ESPORTS</span><span>COMPETE • CONNECT • CONQUER</span><span class="rock-festival-sep">◆</span><span>ONE TEAM • ONE DREAM</span></div><div class="rock-festival-item" aria-hidden="true"><img class="rock-festival-flag" src="./assets/startup-media/62c4b7d4d02b6717ca3d.jpeg" alt=""><span class="rock-festival-title">ROCK ESPORTS</span><span>COMPETE • CONNECT • CONQUER</span><span class="rock-festival-sep">◆</span><span>ONE TEAM • ONE DREAM</span></div></div></div></div>
 
-<nav class="nav"><button type="button" class="nav-scroll-btn nav-scroll-left" aria-label="Scroll tabs left" onclick="rockScrollTabs(-1)">‹</button><button type="button" class="nav-scroll-btn nav-scroll-right" aria-label="Scroll tabs right" onclick="rockScrollTabs(1)">›</button><div class="container nav-inner"><button type="button" class="brand-mini" id="rockSiteMenuToggle" aria-expanded="false" aria-controls="rockSiteMenu">ROCK <b>ESPORTS</b> ▾</button><a href="#home">⌂ <span id="navHome"></span></a><a href="#about">● <span id="navAbout"></span></a><a href="#management">♙ <span id="navManagement"></span></a><a href="#members">♟ <span id="navMembers"></span></a><a href="#statements">🏆 <span id="navStatements"></span></a><a href="#contact">✉ <span id="navContact"></span></a><a href="#tournament">🏆 TOURNAMENT</a><a href="#registration">📝 REGISTRATION</a><a class="rock-group-nav" href="#group-division">⚔ GROUP DIVISION</a><a class="rock-group-nav" href="#tdm-group-division">⚔ TDM GROUPS DIVISION</a><a href="#connect">💬 CONNECT</a><a href="#jersey-preview">👕 JERSEY PREVIEW</a><a href="#meeting">🎥 MEETING</a><a href="#live-draw">🎲 LIVE DRAW</a><a href="#notifications" class="rock-notification-nav">🔔 NOTIFICATIONS <span id="rockNotificationCount" class="rock-notification-count">0</span></a><button id="adminNavButton" class="admin" hidden type="button" onclick="openAdmin()" aria-label="ADMIN / EDIT" title="ADMIN / EDIT">🔐</button></div>
+<nav class="nav"><button type="button" class="nav-scroll-btn nav-scroll-left" aria-label="Scroll tabs left" onclick="rockScrollTabs(-1)">‹</button><button type="button" class="nav-scroll-btn nav-scroll-right" aria-label="Scroll tabs right" onclick="rockScrollTabs(1)">›</button><div class="container nav-inner"><button type="button" class="brand-mini" id="rockSiteMenuToggle" aria-expanded="false" aria-controls="rockSiteMenu">ROCK <b>ESPORTS</b> ▾</button><a href="#home">⌂ <span id="navHome"></span></a><a href="#about">● <span id="navAbout"></span></a><a href="#management">♙ <span id="navManagement"></span></a><a href="#members">♟ <span id="navMembers"></span></a><a href="#statements">🏆 <span id="navStatements"></span></a><a href="#contact">✉ <span id="navContact"></span></a><a href="#tournament">🏆 TOURNAMENT</a><a href="#registration">📝 REGISTRATION</a><a class="rock-group-nav" href="#group-division">⚔ GROUP DIVISION</a><a class="rock-group-nav" href="#tdm-group-division">⚔ TDM GROUPS DIVISION</a><a href="#official-team-roster">OFFICIAL TEAM ROSTER</a><a href="#connect">💬 CONNECT</a><a href="#jersey-preview">👕 JERSEY PREVIEW</a><a href="#meeting">🎥 MEETING</a><a href="#live-draw">🎲 LIVE DRAW</a><a href="#notifications" class="rock-notification-nav">🔔 NOTIFICATIONS <span id="rockNotificationCount" class="rock-notification-count">0</span></a><button id="adminNavButton" class="admin" hidden type="button" onclick="openAdmin()" aria-label="ADMIN / EDIT" title="ADMIN / EDIT">🔐</button></div>
  <div id="rockSiteMenu" hidden aria-label="ROCK ESPORTS links">
   <a class="rock-finance-nav" href="#finance-management">FINANCE MANAGEMENT SYSTEM</a>
   <a href="#levy">LEVY</a>
@@ -798,6 +798,58 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
 <div class="setup-warning" style="margin-top:12px"><strong>Security:</strong> Login checks and lockout must run on the server, not only in browser code. API secrets stay on the backend. Approved-member rooms are separated from guest meetings.</div>
 </div></section>
 
+<section id="official-team-roster" class="section" hidden aria-label="Official Team Roster">
+ <div class="container">
+  <div class="head"><div><h2><span>OFFICIAL TEAM</span> ROSTER</h2></div><button type="button" class="module-btn" id="rr-edit" hidden>✎ Owner Edit</button></div>
+  <div class="rr-stage">
+   <img id="rr-public" width="1536" height="866" decoding="async" alt="ROCK ESPORTS Nepal six-player Himalayan roster">
+   <canvas id="rr-canvas" width="1536" height="866" hidden aria-label="Editable live poster preview"></canvas>
+  </div>
+  <p class="rr-status" id="rr-caption">Loading roster…</p>
+  <p class="rr-status" id="rr-status" role="status" aria-live="polite"></p>
+  <div id="rr-editor" class="rr-editor" hidden>
+   <div class="rr-grid"><label class="rr-wide">Poster Title<input id="rr-title" maxlength="70" value="ROAD TO PMNC 2027"></label></div>
+   <div id="rr-tabs" class="rr-tabs" role="tablist" aria-label="Choose player"></div>
+   <div class="rr-grid">
+    <label class="rr-wide">Player photo<input type="file" id="rr-file" accept="image/*"><small id="rr-photo-note"></small></label>
+    <label>Real Name<input id="rr-name" maxlength="60" autocomplete="off"></label>
+    <label>PUBG Name<input id="rr-pubg" maxlength="60" autocomplete="off"></label>
+    <label>UID<input id="rr-uid" inputmode="numeric" maxlength="24" autocomplete="off"></label>
+    <label>Role<input id="rr-role" maxlength="24" autocomplete="off"></label>
+    <label>Photo Zoom<input id="rr-zoom" type="range" min=".45" max="3" step=".05" value="1"></label>
+    <label>Move photo left / right<input id="rr-x" type="range" min="-160" max="160" step="1" value="0"></label>
+    <label>Move photo up / down<input id="rr-y" type="range" min="-180" max="180" step="1" value="0"></label>
+   </div>
+   <div class="rr-controls"><button type="button" id="rr-reset">Reset selected player</button><button type="button" id="rr-clear" hidden>Clear optional slot</button></div>
+   <div class="rr-controls"><button type="button" id="rr-save" class="rr-primary">Save Draft</button><button type="button" id="rr-backup">Download Backup</button><button type="button" id="rr-close">Public View</button></div>
+   <label>Restore draft backup<input id="rr-restore" type="file" accept=".json,application/json"></label>
+   <div class="rr-controls"><button type="button" data-export="1920:png">Full HD PNG</button><button type="button" data-export="1920:jpg">Full HD JPG</button><button type="button" data-export="3840:png">4K PNG</button><button type="button" data-export="3840:jpg">4K JPG</button></div>
+   <p class="rr-note">Drafts and photos stay on this device. Exports use Full HD or 4K dimensions. Use a transparent PNG for a cutout portrait; standard photos are cropped inside the frame.</p>
+   <div class="rr-controls"><button type="button" id="rr-publish" class="rr-primary">Prepare &amp; Publish</button><a id="rr-upload" hidden target="_blank" rel="noopener noreferrer">Open GitHub to upload publication</a></div>
+   <p class="rr-note">Publishing uses GitHub Pages, not Supabase. The owner must commit the downloaded published.json in the roster folder. The public poster updates after GitHub Pages deploys.</p>
+  </div>
+ </div>
+</section>
+<script>
+(function(){
+ const id="official-team-roster",section=document.getElementById(id);
+ let started=false;
+ function openRoster(){
+  const entering=section.hidden;
+  section.hidden=false;
+  if(!started){
+   started=true;
+   const css=document.createElement("link");css.rel="stylesheet";css.href="./roster/roster.css?v=1";document.head.append(css);
+   const script=document.createElement("script");script.src="./roster/roster.js?v=1";script.onerror=function(){started=false;section.querySelector("#rr-status").textContent="Roster could not load. Tap the tab again to retry.";script.remove();};document.head.append(script);
+  }
+  if(entering)requestAnimationFrame(()=>section.scrollIntoView({block:"start"}));
+ }
+ function route(){if(location.hash==="#"+id)openRoster();else section.hidden=true;}
+ window.addEventListener("hashchange",route);
+ document.querySelector('a[href="#official-team-roster"]').addEventListener("click",function(){if(location.hash==="#"+id)openRoster();});
+ route();
+})();
+</script>
 </main>
 <section id="jersey-preview" class="section"><div class="container"><div class="head"><div><h2><span>ROCK ESPORTS</span> JERSEY</h2><p>Explore the official jersey from 16 original camera angles.</p></div><span class="module-tag">16 ANGLE VIEW</span></div><div class="rock-jersey-viewer"><div class="rock-jersey-stage" id="rockJerseyStage"><img id="rockJerseyImage" alt="ROCK ESPORTS jersey angle 1" draggable="false"><div class="rock-jersey-hint">↔ DRAG OR SWIPE TO ROTATE</div></div><div class="rock-jersey-controls"><button type="button" id="rockJerseyPrev">← PREVIOUS</button><strong id="rockJerseyCount">ANGLE 1 / 16</strong><button type="button" id="rockJerseyNext">NEXT →</button><button type="button" id="rockJerseyAuto">▶ AUTO ROTATE</button></div><div class="rock-jersey-dots" id="rockJerseyDots"></div><p class="rock-jersey-note">Original jersey photos are shown without stretching or cropping. This is a photo-based 360-style viewer, not a fully reconstructed 3D model.</p></div></div></section><section id="contact" class="section"><div class="container"><div class="head"><div><h2>OFFICIAL CONTACT</h2><p id="contactSubtitle"></p></div></div><div class="contact"><div class="card contact-info"><h3 id="contactHeading"></h3><p id="contactHint"></p></div><div class="contact-list" id="contactList"></div></div></div></section>
 <section id="notifications" class="section rock-notifications-section"><div class="container"><div class="head"><div><h2><span>OFFICIAL</span> NOTIFICATIONS</h2><p>Updates published by ROCK ESPORTS management.</p></div><span class="module-tag">MEMBER ANNOUNCEMENTS</span></div><div id="rockNotificationList" class="rock-notification-list"><article class="card module-card"><p>Loading official notifications…</p></article></div></div></section>
