@@ -141,9 +141,22 @@
     const refresh = button('Refresh', () => openPage(0));
     const previous = button('Previous', () => openPage(Math.max(0, offset - 100)));
     const next = button('Next', () => { if (nextOffset != null) void openPage(nextOffset); });
-    actions.append(button('Close', () => dialog.close()), refresh, previous, next);
+    actions.append(refresh, previous, next);
     content.append(actions, message, viewer, receipt);
     const dialog = showDialog('Monthly Levy · View Only', content);
+    // Keep the close control visible inside the scrolling levy dialog only.
+    const heading = dialog.firstElementChild;
+    const stickyHeader = element('div', '', 'rock-levy-sticky-header');
+    stickyHeader.style.cssText = 'position:sticky;top:-1rem;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:.75rem;background:#0a1524;border-bottom:1px solid #395a75;margin:-1rem -1rem .65rem;padding:.65rem 1rem;';
+    heading.style.margin = '0';
+    heading.style.minWidth = '0';
+    const closeLevy = button('×', () => dialog.close());
+    closeLevy.setAttribute('aria-label', 'Close monthly levy');
+    closeLevy.title = 'Close';
+    closeLevy.style.cssText = 'flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;display:grid;place-items:center;font-size:1.75rem;line-height:1;';
+    heading.replaceWith(stickyHeader);
+    stickyHeader.append(heading, closeLevy);
+    dialog.style.scrollPaddingTop = '4.5rem';
     // Refresh new Jotform records automatically only while the first page is visible.
     const autoRefresh = setInterval(() => {
       if (dialog.open && !document.hidden && offset === 0 && !busy && levyPageReady && !receipt.childElementCount) void openPage(0);
