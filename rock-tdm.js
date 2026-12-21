@@ -92,7 +92,74 @@ function paintLive(){
  if(!wowView)for(const id of ['publicDrawCards','publicDrawMatches','publicDrawParticipants'])if(el(id))el(id).hidden=true;
  if(!wowView&&t&&liveDrawState.stage==='tdmGroups'){el('publicDrawRound').textContent=t.state.title;el('publicDrawStatus').textContent=`LIVE DRAW ${t.state.revealed}/${t.state.participants.length} · सबै नतिजा TDM GROUP DIVISION मा`;}
 }
-async function refresh(){try{const [list,old]=await Promise.all([rpc('rock_tdm_list',{}),rpc('rock_tdm_legacy_list',{})]);const changed=!ready||JSON.stringify((list||[]).map(t=>[t.id,t.revision]))!==JSON.stringify(tournaments.map(t=>[t.id,t.revision]))||JSON.stringify((old||[]).map(t=>t.id))!==JSON.stringify(legacySnapshots.map(t=>t.id));legacySnapshots=old||[];tournaments=list||[];ready=true;error='';if(!tournaments.some(t=>t.id===selected)||(!viewArchived&&current()?.state.archivedAt))selected=activeId();if(changed)paint();}catch(e){error='TDM सेवा जडान हुन सकेन: '+e.message;ready=false;paint();}}
+// Public-only device cache: never stores login credentials or private registrations.
+let tdmCacheLoaded=false,tdmCacheDB=null,refreshTask=null,tdmLastPoll=0;
+function tdmCacheOpen(){
+ if(!root.indexedDB)return Promise.resolve(null);
+ if(!tdmCacheDB)tdmCacheDB=new Promise(resolve=>{
+  try{const r=root.indexedDB.open('rock-public-tdm-cache',1);
+   r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('snapshots'))r.result.createObjectStore('snapshots');};
+   r.onsuccess=()=>resolve(r.result);r.onerror=r.onblocked=()=>resolve(null);setTimeout(()=>resolve(null),1500);
+  }catch(_){resolve(null);}
+ });return tdmCacheDB;
+}
+async function loadTdmCache(){
+ if(tdmCacheLoaded)return;tdmCacheLoaded=true;
+ try{const db=await tdmCacheOpen();if(!db)return;const value=await new Promise(resolve=>{const r=db.transaction('snapshots','readonly').objectStore('snapshots').get('v1');r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(null);setTimeout(()=>resolve(null),1500);});
+  if(value&&Array.isArray(value.tournaments)&&Array.isArray(value.legacy)&&value.tournaments.every(t=>t.id&&t.state&&Array.isArray(t.state.participants)&&typeof t.mediaTag==='string')&&value.legacy.every(t=>t.id&&t.state&&t.capturedAt)){tournaments=value.tournaments;legacySnapshots=value.legacy;}
+ }catch(_){}
+}
+async function saveTdmCache(){
+ try{const value={tournaments,legacy:legacySnapshots};if(JSON.stringify(value).length>24000000)return;
+  if(value.tournaments.some(t=>!t.mediaTag))return;
+  const db=await tdmCacheOpen();if(db)db.transaction('snapshots','readwrite').objectStore('snapshots').put(value,'v1');
+ }catch(_){}
+}
+function tdmKnown(current,legacy){
+ const t=Object.create(null),l=Object.create(null);
+ for(const x of current)if(typeof x.mediaTag==='string')t[x.id]={revision:x.revision,mediaTag:x.mediaTag};
+ for(const x of legacy)if(x.capturedAt)l[x.id]=x.capturedAt;
+ return {tournaments:t,legacy:l};
+}
+function mergeTdmDelta(delta,current,legacy){
+ if(!Array.isArray(delta?.tournaments)||!Array.isArray(delta?.legacy))throw Error('Invalid TDM response');
+ const a=new Map(current.map(x=>[x.id,x])),b=new Map(legacy.map(x=>[x.id,x]));
+ const next=delta.tournaments.map(x=>{
+  const previous=a.get(x.id);
+  if(x.unchanged){if(!previous||String(previous.revision)!==String(x.revision)||previous.mediaTag!==x.mediaTag)throw Error('TDM cache mismatch');return previous;}
+  if(!x.state||!Array.isArray(x.state.participants)||!x.mediaTag)throw Error('Invalid TDM state');
+  if(x.mediaOmitted){
+   if(!previous||previous.mediaTag!==x.mediaTag||previous.state.participants.length!==x.state.participants.length)throw Error('TDM media cache mismatch');
+   x={...x,state:{...x.state,participants:x.state.participants.map((p,i)=>{const q=previous.state.participants[i];if(q.name!==p.name)throw Error('TDM player cache mismatch');return {...p,photo:q.photo,logo:q.logo};})}};
+  }
+  const {mediaOmitted,...merged}=x;return merged;
+ });
+ const old=delta.legacy.map(x=>{if(!x.unchanged)return x;const p=b.get(x.id);if(!p||p.capturedAt!==x.capturedAt)throw Error('TDM archive cache mismatch');return p;});
+ return {tournaments:next,legacy:old};
+}
+function tdmVersionKey(current,legacy){return JSON.stringify([current.map(t=>[t.id,t.revision,t.mediaTag]),legacy.map(t=>[t.id,t.capturedAt])]);}
+function tdmVisualKey(current,legacy){return JSON.stringify([current.map(t=>[t.id,t.revision]),legacy.map(t=>[t.id,t.capturedAt])]);}
+async function refresh(){
+ if(refreshTask)return refreshTask;
+ const work=async()=>{try{
+  await loadTdmCache();
+  const key=tdmVersionKey(tournaments,legacySnapshots),oldT=tournaments,oldL=legacySnapshots,startedBusy=busy;
+  const delta=await rpc('rock_tdm_delta',{p_known:tdmKnown(oldT,oldL)});
+  if((busy&&!startedBusy)||tdmVersionKey(tournaments,legacySnapshots)!==key)return;
+  let merged;
+  try{merged=mergeTdmDelta(delta,oldT,oldL);}catch(e){
+   // An invalid/evicted cache never produces a partial board. One bounded full retry.
+   const full=await rpc('rock_tdm_delta',{p_known:{}});
+   if((busy&&!startedBusy)||tdmVersionKey(tournaments,legacySnapshots)!==key)return;
+   merged=mergeTdmDelta(full,[],[]);
+  }
+  const changed=!ready||tdmVisualKey(merged.tournaments,merged.legacy)!==tdmVisualKey(oldT,oldL),cacheChanged=tdmVersionKey(merged.tournaments,merged.legacy)!==key;
+  tournaments=merged.tournaments;legacySnapshots=merged.legacy;ready=true;error='';
+  if(!tournaments.some(t=>t.id===selected)||(!viewArchived&&current()?.state.archivedAt))selected=activeId();
+  if(changed)paint();if(changed||cacheChanged)saveTdmCache();
+ }catch(e){error='TDM सेवा जडान हुन सकेन: '+e.message;ready=false;paint();}};
+ refreshTask=work().finally(()=>{refreshTask=null;});return refreshTask;
+}
 async function savePermanentResult(id){const {data}=await sb.auth.getSession();if(!data.session)throw Error('Owner login आवश्यक छ।');const r=await fetch(SUPABASE_URL+'/functions/v1/rock-result-archive',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({action:'archive-tdm',id})});const result=await r.json();if(!r.ok||!result.saved)throw Error(result.error||'Permanent result not saved');root.dispatchEvent(new Event('rock-result-archive-changed'));return result;}
 async function mutate(action,payload){if(busy)return false;busy=true;try{if(!(await getAdminSession()))throw Error('Owner login आवश्यक छ।');const t=current();if(!t)throw Error('Tournament छान्नुहोस्।');if(action==='delete'&&isComplete(t))await savePermanentResult(t.id);const updated=await rpc('rock_tdm_owner',{p_id:t.id,p_revision:t.revision,p_action:action,p_payload:payload});if(action==='delete'){tournaments=tournaments.filter(x=>x.id!==t.id);selected=activeId();viewArchived=false;}else{tournaments=tournaments.map(x=>x.id===t.id?updated:x);if(action==='archive'){selected=activeId();viewArchived=false;}}if(action!=='delete'&&!isComplete(t)&&isComplete(updated)){paint();try{await savePermanentResult(updated.id);showToast('✓ Final Result स्थायी रूपमा सुरक्षित भयो');}catch(e){alert('Final Result सुरक्षित गर्न बाँकी: '+e.message+'। Delete अघि फेरि जाँच हुनेछ।');}return true;}showToast(action==='archive'?'✓ Reset भयो; सबै नतिजा इतिहासमा सुरक्षित छन्':'✓ Tournament सुरक्षित भयो');return true;}catch(e){alert(e.message);await refresh();return false;}finally{busy=false;paint();}}
 function names(){return (el('drawPlayerNames')?.value||'').split(/\n|,/).map(x=>x.trim()).filter(Boolean);}
@@ -134,7 +201,7 @@ const namesInput=el('drawPlayerNames');registeredToolbar=document.createElement(
 const profileButton=document.querySelector('button[onclick="loadLiveDrawProfileFields()"]');if(profileButton){profileButton.textContent='① LOAD PLAYER PHOTO / LOGO FIELDS';const hint=profileButton.parentElement.querySelector('small');if(hint)hint.textContent='छानेको खेलाडी सङ्ख्याअनुसार नाम, फोटो र Team Logo राख्नुहोस्।';}
 const sync=()=>{const tdm=isTdm(),wow=/^wow[234]$/.test(stage.value);fields.hidden=!tdm;ownerHost.hidden=!tdm;for(const button of [resetButton,finishButton,revealOneButton])if(button)button.hidden=!wow;for(const id of ['adminDrawPreview','adminDrawLog'])if(el(id))el(id).hidden=!wow;if(!tdm)root.RockTdmRegistration?.close();if(tdm){const status=el('adminDrawStatus');if(status)status.textContent='पहिलो Draw मा सबै जोडी/फोटो/लोगो एकैचोटि देखिन्छन्। हरेक नतिजापछि अर्को चरण आफैँ खुल्छ। FP सकेपछि मात्र Grand Final हुन्छ।';}};stage.addEventListener('change',sync);el('tdmPlayerCount').addEventListener('change',()=>{root.RockTdmRegistration?.close();rosterGeneration++;draftTarget=null;draft=[];el('liveDrawPlayerEditor').innerHTML='';if(registrationMode){draft=Array.from({length:count()},()=>({name:'',photo:'',logo:''}));syncDraftNames();profileEditor();}});sync();
 const css=document.createElement('link');css.rel='stylesheet';css.href='./rock-tdm.css?v=3';document.head.append(css);
-async function authChanged(){const {data:{session}}=await sb.auth.getSession();owner=session?.user?.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase();if(registeredToolbar)registeredToolbar.querySelectorAll('button').forEach(b=>b.disabled=!owner);if(!owner){root.RockTdmRegistration?.clear();if(draft.some(p=>p.registrationId)){rosterGeneration++;draft=[];draftTarget=null;el('drawPlayerNames').value='';el('liveDrawPlayerEditor').innerHTML='';}}paint();}sb.auth.onAuthStateChange(()=>setTimeout(authChanged,0));authChanged();refresh();
-function refreshVisibleTdm(){if(busy||document.hidden)return;const hash=location.hash,overlay=el('adminOverlay');const active=overlay?.classList.contains('open')&&(el('tdmAdmin')?.classList.contains('active')||(el('liveDrawAdmin')?.classList.contains('active')&&isTdm()));if(hash==='#tdm-group-division'||(hash==='#live-draw'&&!el('wowDrawView')?.value)||active)refresh();}
-setInterval(refreshVisibleTdm,8000);document.addEventListener('visibilitychange',refreshVisibleTdm);root.addEventListener('hashchange',refreshVisibleTdm);stage.addEventListener('change',refreshVisibleTdm);document.addEventListener('change',event=>{if(event.target?.id==='wowDrawView')refreshVisibleTdm();});const tdmVisibilityObserver=new MutationObserver(refreshVisibleTdm);for(const element of [el('adminOverlay'),el('tdmAdmin'),el('liveDrawAdmin')])if(element)tdmVisibilityObserver.observe(element,{attributes:true,attributeFilter:['class']});
+async function authChanged(){const {data:{session}}=await sb.auth.getSession();owner=session?.user?.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase();if(registeredToolbar)registeredToolbar.querySelectorAll('button').forEach(b=>b.disabled=!owner);if(!owner){root.RockTdmRegistration?.clear();if(draft.some(p=>p.registrationId)){rosterGeneration++;draft=[];draftTarget=null;el('drawPlayerNames').value='';el('liveDrawPlayerEditor').innerHTML='';}}paint();}sb.auth.onAuthStateChange(()=>setTimeout(authChanged,0));authChanged();
+function refreshVisibleTdm(){if(busy||document.hidden)return;const hash=location.hash,overlay=el('adminOverlay');const active=overlay?.classList.contains('open')&&(el('tdmAdmin')?.classList.contains('active')||(el('liveDrawAdmin')?.classList.contains('active')&&isTdm()));if(hash==='#tdm-group-division'||(hash==='#live-draw'&&!el('wowDrawView')?.value)||active){const now=Date.now();if(!ready||now-tdmLastPoll>=7000){tdmLastPoll=now;refresh();}}}
+setInterval(refreshVisibleTdm,8000);document.addEventListener('visibilitychange',refreshVisibleTdm);root.addEventListener('hashchange',refreshVisibleTdm);stage.addEventListener('change',refreshVisibleTdm);document.addEventListener('change',event=>{if(event.target?.id==='wowDrawView')refreshVisibleTdm();});const tdmVisibilityObserver=new MutationObserver(refreshVisibleTdm);for(const element of [el('adminOverlay'),el('tdmAdmin'),el('liveDrawAdmin')])if(element)tdmVisibilityObserver.observe(element,{attributes:true,attributeFilter:['class']});refreshVisibleTdm();
 })(typeof window==='object'?window:globalThis);
