@@ -1,3 +1,2 @@
-// Deliberately unset until a dedicated Cloudflare Worker is provisioned and verified.
-// No fallback to the site's Supabase, legacy storage, or authentication.
-export const API = "";
+// Independent verified Cloudflare Workers service; no legacy backend fallback.
+export const API = "https://rock-official-members.rockesprorts-official.workers.dev";
