@@ -1,7 +1,7 @@
 import "./banner.js";
 import {API} from "./config.js";
 const $=id=>document.getElementById(id), $all=s=>[...document.querySelectorAll(s)];
-const preview=$("preview");let token="",roster={version:"0",speed:5,rotation:8,members:[]},selected="",demo=false,busy=false,frame=null,frameReady=null;
+const preview=$("preview");let token="",roster={version:"0",speed:5,rotation:20,members:[]},selected="",demo=false,busy=false,frame=null,frameReady=null;
 const fields=$all("[data-field]");
 const status=(text)=>$("status").textContent=text,photoStatus=text=>$("photoStatus").textContent=text;
 const current=()=>roster.members.find(m=>m.id===selected);
@@ -50,7 +50,7 @@ for(const f of ["speed","rotation"])$(f).addEventListener("change",()=>{let el=$
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();if(!API){$("loginStatus").textContent="Cloudflare must be configured before owner access can be enabled.";return}token=$("key").value;$("key").value="";$("loginStatus").textContent="Checking owner access…";try{roster=await (await api("/api/admin")).json();showEditor()}catch(e){token="";$("loginStatus").textContent=e.message;}});
 $("add").onclick=()=>{if(roster.members.length>=250){status("Roster limit: 250.");return;}const m=blank();roster.members.push(m);select(m.id);fields[0].focus();status("New member added to draft.");};
 $("delete").onclick=()=>{const m=current();if(!m)return;if(!confirm("Remove "+(m.name||"this member")+" from the draft? Changes publish only after Save."))return;const i=roster.members.indexOf(m);roster.members.splice(i,1);select(roster.members[Math.min(i,roster.members.length-1)]?.id||"");status("Member removed from draft.");};
-$("logout").onclick=()=>{token="";roster={version:"0",speed:5,rotation:8,members:[]};selected="";preview.setRoster({members:[]});$("editor").hidden=true;$("login").hidden=false;$("loginStatus").textContent="Owner control locked.";};
+$("logout").onclick=()=>{token="";roster={version:"0",speed:5,rotation:20,members:[]};selected="";preview.setRoster({members:[]});$("editor").hidden=true;$("login").hidden=false;$("loginStatus").textContent="Owner control locked.";};
 $("previewAll").onclick=()=>updatePreview(true);
 function loadImage(src){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error("Unable to read image"));im.src=src;});}
 async function compress(src){
@@ -121,7 +121,7 @@ $("restore").onchange=async e=>{
   if(!confirm("Replace the current draft with this backup? The public site won't change until you publish."))return;
   const restored=[];
   for(const m of data.members){if(!m||typeof m.name!=="string"||typeof m.role!=="string")throw Error("Invalid member.");const row=blank();for(const [k,n] of Object.entries({name:72,role:70,pubg:60,uid:24,joined:10,location:60,country:2,nationality:2})){if(typeof m[k]==="string")row[k]=m[k].slice(0,n)}row.hidden=!!m.hidden;row.zoom=Math.min(2.5,Math.max(.5,Number(m.zoom)||1));row.x=Math.min(30,Math.max(-30,Number(m.x)||0));row.y=Math.min(30,Math.max(-30,Number(m.y)||0));if(m.photoData&&/^data:image\/(webp|png|jpeg);base64,[\w+/=]+$/.test(m.photoData)&&m.photoData.length<330000){row.photoData=m.photoData;row.dirtyPhoto=true;}restored.push(row);}
-  roster={version:roster.version,speed:Math.min(60,Math.max(2,Number(data.speed)||5)),rotation:Math.min(30,Math.max(3,Number(data.rotation)||8)),members:restored};$("speed").value=roster.speed;$("rotation").value=roster.rotation;select(restored[0]?.id||"");status("Backup loaded as draft; not published.");
+  roster={version:roster.version,speed:Math.min(60,Math.max(2,Number(data.speed)||5)),rotation:Math.min(30,Math.max(3,Number(data.rotation)||20)),members:restored};$("speed").value=roster.speed;$("rotation").value=roster.rotation;select(restored[0]?.id||"");status("Backup loaded as draft; not published.");
  }catch(e){status("Restore failed: "+e.message)}
 };
 // Explicitly invoked for a standalone, private design test. Never starts on

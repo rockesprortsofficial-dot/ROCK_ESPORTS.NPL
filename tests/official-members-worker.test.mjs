@@ -10,7 +10,8 @@ const api=(path,method="GET",body,authed=false,origin="https://rockesprortsoffic
 assert.equal((await api("/api/admin")).status,401);
 assert.equal((await api("/api/admin","PUT",JSON.stringify({members:[]}))).status,401);
 assert.equal((await api("/api/admin","GET",undefined,true,"https://evil.test")).status,403);
-assert.deepEqual((await (await api("/api/members")).json()).members,[]);
+const initial=await (await api("/api/members")).json();
+assert.deepEqual(initial.members,[]);assert.equal(initial.rotation,20);
 const bytes=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0]);const photo=await (await api("/api/admin/photo","POST",bytes,true)).json();assert.match(photo.photo,/^[a-f0-9]{64}$/);
 assert.equal((await api("/api/portrait/"+photo.photo)).status,404);
 assert.equal((await api("/api/admin/portrait/"+photo.photo,"GET",undefined,true)).status,200);

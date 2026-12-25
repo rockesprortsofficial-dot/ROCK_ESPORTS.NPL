@@ -2,7 +2,7 @@
    secret as OWNER_KEY. No dependency on the existing website backend. */
 const SITE="https://rockesprortsofficial-dot.github.io", STORE="members-v1";
 const MAX=250, MAX_IMAGE=240000, HASH=/^[a-f0-9]{64}$/, ID=/^[a-zA-Z0-9_-]{1,80}$/;
-const empty=()=>({version:"0",speed:5,rotation:8,members:[]});
+const empty=()=>({version:"0",speed:5,rotation:20,members:[]});
 const cors=(req)=>req.headers.get("Origin")===SITE?{"Access-Control-Allow-Origin":SITE,"Vary":"Origin"}:{};
 const headers=(req,cache="no-store")=>({...cors(req),"Cache-Control":cache,"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
 const json=(req,value,status=200,cache="no-store")=>new Response(JSON.stringify(value),{status,headers:{...headers(req,cache),"Content-Type":"application/json; charset=utf-8"}});
@@ -26,7 +26,7 @@ function validate(data){
     if(m.photo&&!HASH.test(m.photo))throw Error("Invalid portrait ID.");
     return {id:m.id,name:string(m.name,72),role:string(m.role,70),pubg:string(m.pubg,60),uid:string(m.uid,24),joined:/^\d{4}-\d{2}-\d{2}$/.test(m.joined||"")?m.joined:"",location:string(m.location,60),country:code(m.country),nationality:code(m.nationality)||"NP",photo:m.photo||"",hidden:m.hidden===true,zoom:number(m.zoom,.5,2.5,1),x:number(m.x,-30,30,0),y:number(m.y,-30,30,0)};
   });
-  return {version:crypto.randomUUID(),speed:number(data.speed,2,60,5),rotation:number(data.rotation,3,30,8),members};
+  return {version:crypto.randomUUID(),speed:number(data.speed,2,60,5),rotation:number(data.rotation,3,30,20),members};
 }
 function detect(bytes){
   if(bytes.length<12)return null;
