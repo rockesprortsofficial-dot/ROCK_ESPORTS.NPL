@@ -40,7 +40,7 @@ export class RockOfficialMembers extends HTMLElement {
     this.scene.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();this.go(e.key==="ArrowLeft"?-1:1)}});
     this.observer=new IntersectionObserver(([e])=>{this.visible=e.isIntersecting;this.schedule()},{threshold:.05});
     this.observer.observe(this.scene);
-    this.fitRole=()=>this.fitBaseRole();
+    this.fitRole=()=>this.fitLabels();
     if(typeof ResizeObserver==="function"){this.roleObserver=new ResizeObserver(this.fitRole);this.roleObserver.observe(this.$(".role-base"));}
     this.$("link").addEventListener("load",this.fitRole);
     document.fonts?.addEventListener("loadingdone",this.fitRole);
@@ -70,17 +70,27 @@ export class RockOfficialMembers extends HTMLElement {
     if(this.items.length<=10)this.items.forEach((m,i)=>{const b=document.createElement("button");b.type="button";b.className="dot";b.setAttribute("aria-label","Show "+m.name);b.onclick=()=>{this.index=i;this.show();this.schedule()};dots.append(b)});
   }
   updatePause(){const b=this.$(".pause");b.textContent=this.playing?"Ⅱ":"▶";b.setAttribute("aria-label",this.playing?"Pause member slideshow":"Resume member slideshow");b.setAttribute("aria-pressed",String(!this.playing));}
-  fitBaseRole(){
-    const box=this.$(".role-base"), label=this.$(".base-role");
+  fitLabel(boxSelector,labelSelector,wrap=false){
+    const box=this.$(boxSelector),label=this.$(labelSelector);
     if(!box.clientWidth||!box.clientHeight||!label.textContent)return;
     label.style.fontSize="";
-    const style=getComputedStyle(box), size=parseFloat(getComputedStyle(label).fontSize);
-    const width=box.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-2;
-    const height=box.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-2;
-    const bounds=label.getBoundingClientRect();
-    if(width<=0||height<=0||!bounds.width||!bounds.height||!Number.isFinite(size))return;
-    const ratio=Math.min(1,width/bounds.width,height/bounds.height);
-    if(ratio<1)label.style.fontSize=(size*ratio*.98)+"px";
+    const style=getComputedStyle(box);
+    const width=box.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-1;
+    const height=box.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-1;
+    if(width<=0||height<=0)return;
+    for(let pass=0;pass<5;pass++){
+      const size=parseFloat(getComputedStyle(label).fontSize),bounds=label.getBoundingClientRect();
+      if(!bounds.width||!bounds.height||!Number.isFinite(size))return;
+      const widthRatio=wrap?(label.scrollWidth>label.clientWidth+1?label.clientWidth/label.scrollWidth:1):width/bounds.width;
+      const ratio=Math.min(1,widthRatio,height/bounds.height);
+      if(ratio>=.999)return;
+      label.style.fontSize=(size*ratio*.985)+"px";
+    }
+  }
+  fitLabels(){
+    this.fitLabel(".namebox",".member-name",true);
+    this.fitLabel(".role-base",".base-role");
+    this.fitLabel(".role-gold",".member-role");
   }
   show(){
     if(!this.items.length)return;const m=this.items[this.index], role=m.role||"MEMBER";
@@ -100,9 +110,8 @@ export class RockOfficialMembers extends HTMLElement {
     img.style.setProperty("--zoom",Math.max(.5,Math.min(2.5,Number(m.zoom)||1)));
     img.style.setProperty("--px",Math.max(-30,Math.min(30,Number(m.x)||0))+"%");
     img.style.setProperty("--py",Math.max(-30,Math.min(30,Number(m.y)||0))+"%");
-    this.$(".namebox").style.setProperty("--name-size",m.name.length>28?"3.05cqw":m.name.length>19?"3.75cqw":"4.6cqw");
-    this.fitBaseRole();
-    this.$(".role-gold").style.setProperty("--role-size",role.length>26?"1.65cqw":"2.1cqw");
+    this.$(".namebox").style.setProperty("--name-size",m.name.length>28?"3.45cqw":m.name.length>19?"3.8cqw":"4.35cqw");
+    this.fitLabels();
     this.$(".counter").textContent=(this.index+1)+"/"+this.items.length;
     [...this.$(".dots").children].forEach((d,i)=>{d.classList.toggle("selected",i===this.index);d.setAttribute("aria-pressed",String(i===this.index))});
     for(const el of this.shadowRoot.querySelectorAll(".dynamic")){el.classList.remove("arrive");void el.offsetWidth;el.classList.add("arrive")}
