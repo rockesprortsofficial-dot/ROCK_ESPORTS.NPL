@@ -26,7 +26,6 @@ export class RockOfficialMembers extends HTMLElement {
           <div class="dynamic portrait-area"><span class="portrait-fallback" aria-hidden="true">♟</span><img class="portrait" alt="" hidden></div>
           <div class="dynamic namebox metallic"><span class="member-name"></span><span class="nationality" aria-label="Nationality"></span></div>
           <div class="dynamic role-gold"><span class="member-role"></span></div>
-          <span class="crown" aria-hidden="true">♛</span>
           <div class="dynamic role-base metallic"><span class="base-role"></span></div>
           <dl class="dynamic fields">${["PUBG","UID","JOINED","LOCATION"].map((label,i)=>`<div class="detail"><dt>${iconMarkup[i]}<span>${label}</span></dt><dd class="detail-${i}"></dd></div>`).join("")}</dl>
           <div class="base-clip" aria-hidden="true"><div class="base-perspective"><div class="base-spin">${Array.from({length:6},(_,i)=>`<span class="base-text" style="--angle:${i*60}deg">ROCK ESPORTS</span>`).join("")}</div></div></div>
@@ -41,11 +40,16 @@ export class RockOfficialMembers extends HTMLElement {
     this.scene.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();this.go(e.key==="ArrowLeft"?-1:1)}});
     this.observer=new IntersectionObserver(([e])=>{this.visible=e.isIntersecting;this.schedule()},{threshold:.05});
     this.observer.observe(this.scene);
+    this.fitRole=()=>this.fitBaseRole();
+    if(typeof ResizeObserver==="function"){this.roleObserver=new ResizeObserver(this.fitRole);this.roleObserver.observe(this.$(".role-base"));}
+    this.$("link").addEventListener("load",this.fitRole);
+    document.fonts?.addEventListener("loadingdone",this.fitRole);
+    document.fonts?.ready.then(this.fitRole);
     this.visibilityChanged=()=>this.schedule();document.addEventListener("visibilitychange",this.visibilityChanged);
     this.motion=matchMedia("(prefers-reduced-motion: reduce)");this.playing=!this.motion.matches;
     this.updatePause();if(this.pending){this.setRoster(this.pending);this.pending=null;} else if(API && !this.hasAttribute("manual"))this.load();
   }
-  disconnectedCallback(){clearTimeout(this.timer);this.observer?.disconnect();document.removeEventListener("visibilitychange",this.visibilityChanged);}
+  disconnectedCallback(){clearTimeout(this.timer);this.observer?.disconnect();this.roleObserver?.disconnect();document.fonts?.removeEventListener("loadingdone",this.fitRole);document.removeEventListener("visibilitychange",this.visibilityChanged);}
   async load(){
     try{
       const r=await fetch(API+"/api/members",{credentials:"omit",cache:"default",signal:AbortSignal.timeout?AbortSignal.timeout(9000):undefined});
@@ -66,6 +70,18 @@ export class RockOfficialMembers extends HTMLElement {
     if(this.items.length<=10)this.items.forEach((m,i)=>{const b=document.createElement("button");b.type="button";b.className="dot";b.setAttribute("aria-label","Show "+m.name);b.onclick=()=>{this.index=i;this.show();this.schedule()};dots.append(b)});
   }
   updatePause(){const b=this.$(".pause");b.textContent=this.playing?"Ⅱ":"▶";b.setAttribute("aria-label",this.playing?"Pause member slideshow":"Resume member slideshow");b.setAttribute("aria-pressed",String(!this.playing));}
+  fitBaseRole(){
+    const box=this.$(".role-base"), label=this.$(".base-role");
+    if(!box.clientWidth||!box.clientHeight||!label.textContent)return;
+    label.style.fontSize="";
+    const style=getComputedStyle(box), size=parseFloat(getComputedStyle(label).fontSize);
+    const width=box.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-2;
+    const height=box.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-2;
+    const bounds=label.getBoundingClientRect();
+    if(width<=0||height<=0||!bounds.width||!bounds.height||!Number.isFinite(size))return;
+    const ratio=Math.min(1,width/bounds.width,height/bounds.height);
+    if(ratio<1)label.style.fontSize=(size*ratio*.98)+"px";
+  }
   show(){
     if(!this.items.length)return;const m=this.items[this.index], role=m.role||"MEMBER";
     const put=(s,t)=>this.$(s).textContent=t||"—";
@@ -85,7 +101,7 @@ export class RockOfficialMembers extends HTMLElement {
     img.style.setProperty("--px",Math.max(-30,Math.min(30,Number(m.x)||0))+"%");
     img.style.setProperty("--py",Math.max(-30,Math.min(30,Number(m.y)||0))+"%");
     this.$(".namebox").style.setProperty("--name-size",m.name.length>28?"3.05cqw":m.name.length>19?"3.75cqw":"4.6cqw");
-    this.$(".role-base").style.setProperty("--role-size",role.length>26?"1.8cqw":role.length>18?"2.2cqw":"2.6cqw");
+    this.fitBaseRole();
     this.$(".role-gold").style.setProperty("--role-size",role.length>26?"1.65cqw":"2.1cqw");
     this.$(".counter").textContent=(this.index+1)+"/"+this.items.length;
     [...this.$(".dots").children].forEach((d,i)=>{d.classList.toggle("selected",i===this.index);d.setAttribute("aria-pressed",String(i===this.index))});
