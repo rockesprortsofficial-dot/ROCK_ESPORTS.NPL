@@ -14,11 +14,11 @@ export function applyAbout(root,data,{preview=false}={}){
   }
   const rules=root.querySelector("#rock-rules"),heading=root.querySelector("#rockRulesTitle"),list=root.querySelector("#rockRulesList");
   if(!rules||!heading||!list)return;
-  const items=Array.isArray(data.rules)?data.rules.filter(x=>x&&typeof x.body==="string"&&x.body.trim()):[];
+  const items=Array.isArray(data.rules)?data.rules.map((x,i)=>({...x,number:x?.number||i+1})).filter(x=>x&&typeof x.body==="string"&&x.body.trim()):[];
   rules.hidden=items.length===0;
   heading.textContent=(typeof data.rulesTitle==="string"&&data.rulesTitle.trim())||"RULES & REGULATIONS";
-  list.replaceChildren(...items.map(({title,body})=>{
-    const li=document.createElement("li");
+  list.replaceChildren(...items.map(({title,body,number})=>{
+    const li=document.createElement("li");li.value=number;li.setAttribute("data-rule-number",String(number).padStart(2,"0"));
     if(typeof title==="string"&&title.trim()){const h=document.createElement("h4");h.textContent=title;li.append(h)}
     const p=document.createElement("p");p.textContent=body;li.append(p);return li;
   }));

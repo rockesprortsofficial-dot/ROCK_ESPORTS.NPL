@@ -5,7 +5,12 @@
 .rock-rules h3{font-size:clamp(20px,3vw,28px);line-height:1.2;margin:0 0 18px;color:#fff;overflow-wrap:anywhere}
 .rock-rules ol{list-style:none;counter-reset:rockRule;margin:0;padding:0;display:grid;gap:12px}
 .rock-rules li{counter-increment:rockRule;position:relative;padding:14px 14px 14px 52px;border:1px solid #27465f;background:#081a2b;border-radius:10px;overflow-wrap:anywhere}
-.rock-rules li::before{content:counter(rockRule,decimal-leading-zero);position:absolute;top:14px;left:13px;display:grid;place-items:center;width:29px;height:29px;border-radius:7px;background:#086fba;color:white;font-weight:800;font-size:12px;font-variant-numeric:tabular-nums}
+.rock-rules li::before{content:attr(data-rule-number);position:absolute;top:14px;left:13px;display:grid;place-items:center;width:29px;height:29px;border-radius:7px;background:#086fba;color:white;font-weight:800;font-size:12px;font-variant-numeric:tabular-nums}
 .rock-rules li h4{font-size:16px;line-height:1.4;color:#f3f8ff;margin:0 0 5px;font-weight:700}
 .rock-rules li p{white-space:pre-wrap;margin:0;line-height:1.65;color:#c8d9e8}
 @media(max-width:500px){.rock-rules{padding:16px}.rock-rules li{padding:12px 10px 12px 44px}.rock-rules li::before{top:12px;left:9px;width:26px;height:26px}.rock-rules li p{font-size:14px}}
+
+.rock-member-rule-access[hidden],.rock-member-rule-access [hidden]{display:none!important}
+.rock-member-rule-access{margin:12px 0 0;padding:12px 15px;border:1px solid #284969;border-radius:10px;background:#081a2b;color:#b8d4e6;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.rock-member-rule-access p{flex:1 1 220px;margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}.rock-member-rule-access p:empty{display:none}
+.rock-member-rule-access button{padding:8px 12px;background:#163b58;border:1px solid #458bc1;border-radius:8px;color:#eef8ff;font:inherit;font-size:13px;cursor:pointer}.rock-member-rule-access input{flex:1 1 100%;min-width:0;border:1px solid #458bc1;border-radius:6px;padding:8px;background:#071420;color:#fff;font-size:12px}

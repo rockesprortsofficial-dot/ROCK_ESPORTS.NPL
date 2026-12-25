@@ -1,11 +1,30 @@
 /* Dedicated Cloudflare Worker. Bind KV as MEMBERS and a high-entropy
    secret as OWNER_KEY. No dependency on the existing website backend. */
 const SITE="https://rockesprortsofficial-dot.github.io", STORE="members-v1";
-const ABOUT_STORE="about-rules-v1";
+const ABOUT_STORE="about-rules-v1", DEVICE_PREFIX="rules-device:";
 const MAX=250, MAX_IMAGE=240000, HASH=/^[a-f0-9]{64}$/, ID=/^[a-zA-Z0-9_-]{1,80}$/;
 const empty=()=>({version:"0",speed:5,rotation:20,members:[]});
 const emptyAbout=()=>({version:"0",profile:{aboutText:"",visionTag:"",visionTitle:"",visionText:""},rulesTitle:"RULES & REGULATIONS",rules:[]});
 const aboutState=async env=>await env.MEMBERS.get(ABOUT_STORE,"json")||emptyAbout();
+// Older saved rules did not have an audience. Preserve 1–4 as public and
+// fail closed for all later rules until the owner explicitly selects Public.
+const visibility=(rule,i)=>rule.visibility==="public"?"public":rule.visibility==="members"?"members":rule.visibility===undefined&&i<4?"public":"members";
+const audienceView=(data,includePrivate)=>({...data,rules:data.rules.map((r,i)=>({title:r.title,body:r.body,visibility:visibility(r,i),number:i+1})).filter(r=>includePrivate||r.visibility==="public")});
+const approvedDevice=async(req,env)=>{
+  const offered=req.headers.get("Authorization")||"";
+  if(!/^Bearer [a-f0-9]{64}$/.test(offered))return false;
+  const digest=hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(offered.slice(7))));
+  const record=await env.MEMBERS.get(DEVICE_PREFIX+digest,"json");
+  return record?.approved===true;
+};
+async function deviceList(env){
+  let cursor,devices=[];
+  do{const page=await env.MEMBERS.list({prefix:DEVICE_PREFIX,limit:1000,...(cursor?{cursor}:{})});
+    for(const item of page.keys){if(item.metadata?.approved===true)devices.push({code:item.name.slice(DEVICE_PREFIX.length),label:item.metadata.label,approvedAt:item.metadata.approvedAt})}
+    cursor=page.list_complete?null:page.cursor;
+  }while(cursor);
+  return devices.sort((a,b)=>String(a.label).localeCompare(String(b.label)));
+}
 const cors=(req)=>req.headers.get("Origin")===SITE?{"Access-Control-Allow-Origin":SITE,"Vary":"Origin"}:{};
 const headers=(req,cache="no-store")=>({...cors(req),"Cache-Control":cache,"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
 const json=(req,value,status=200,cache="no-store")=>new Response(JSON.stringify(value),{status,headers:{...headers(req,cache),"Content-Type":"application/json; charset=utf-8"}});
@@ -41,7 +60,8 @@ function validateAbout(data){
     if(!rule||typeof rule!=="object"||Array.isArray(rule))throw Error("Invalid rule.");
     const title=bounded(rule.title??"",160),body=bounded(rule.body??"",3000);
     if(!body)throw Error("Each rule needs a description.");
-    return {title,body};
+    if(!["public","members"].includes(rule.visibility))throw Error("Rule audience missing. Reload the updated editor before saving.");
+    return {title,body,visibility:rule.visibility};
   });
   return {version:crypto.randomUUID(),profile,rulesTitle,rules};
 }
@@ -67,7 +87,12 @@ export default {async fetch(req,env){
   }
   if(!env.MEMBERS)return json(req,{error:"Member storage not configured"},503);
   try{
-    if(req.method==="GET"&&p==="/api/about")return json(req,await aboutState(env),200,"public, max-age=60");
+    if(req.method==="GET"&&p==="/api/about")return json(req,audienceView(await aboutState(env),false));
+    if(req.method==="GET"&&p==="/api/about/member"){
+      const origin=req.headers.get("Origin");if(origin&&origin!==SITE)return json(req,{error:"Origin not allowed"},403);
+      if(!(await approvedDevice(req,env)))return json(req,{error:"This device is not approved"},401);
+      return json(req,audienceView(await aboutState(env),true));
+    }
     if(req.method==="GET"&&p==="/api/members"){
       const s=await state(env);return json(req,{...s,members:s.members.filter(m=>!m.hidden)},200,"public, max-age=60");
     }
@@ -78,7 +103,20 @@ export default {async fetch(req,env){
     // configured in this Worker authorizes reads of hidden members or writes.
     const origin=req.headers.get("Origin");if(origin&&origin!==SITE)return json(req,{error:"Origin not allowed"},403);
     if(!(await owner(req,env)))return json(req,{error:"Owner authorization required"},401);
-    if(req.method==="GET"&&p==="/api/admin/about")return json(req,await aboutState(env));
+    if(req.method==="GET"&&p==="/api/admin/about")return json(req,audienceView(await aboutState(env),true));
+    if(req.method==="GET"&&p==="/api/admin/about/devices")return json(req,{devices:await deviceList(env)});
+    if(req.method==="POST"&&p==="/api/admin/about/devices"){
+      if(Number(req.headers.get("Content-Length")||0)>2048)return json(req,{error:"Request too large"},413);
+      const raw=await req.text();if(raw.length>2048)return json(req,{error:"Request too large"},413);
+      const data=JSON.parse(raw),code=data.code,label=string(data.label,100);
+      if(typeof code!=="string"||!HASH.test(code))return json(req,{error:"Invalid device approval code"},400);
+      let record;
+      if(data.action==="approve"&&label){record={approved:true,label,approvedAt:new Date().toISOString()}}
+      else if(data.action==="revoke"){record={approved:false,label:"",approvedAt:""}}
+      else return json(req,{error:"Enter a device label and choose a valid action"},400);
+      await env.MEMBERS.put(DEVICE_PREFIX+code,JSON.stringify(record),{metadata:record});
+      return json(req,{ok:true});
+    }
     if(req.method==="PUT"&&p==="/api/admin/about"){
       if(Number(req.headers.get("Content-Length")||0)>160000)return json(req,{error:"About and rules too large"},413);
       const reader=req.body?.getReader();if(!reader)return json(req,{error:"Missing About content"},400);
@@ -86,7 +124,7 @@ export default {async fetch(req,env){
       while(true){const {value,done}=await reader.read();if(done)break;bytes+=value.length;if(bytes>160000){await reader.cancel();return json(req,{error:"About and rules too large"},413)}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();
       const draft=JSON.parse(raw),old=await aboutState(env);
       if(draft.version!==old.version)return json(req,{error:"About or rules changed. Reload before saving."},409);
-      const next=validateAbout(draft);await env.MEMBERS.put(ABOUT_STORE,JSON.stringify(next));return json(req,next);
+      const next=validateAbout(draft);await env.MEMBERS.put(ABOUT_STORE,JSON.stringify(next));return json(req,audienceView(next,true));
     }
     if(req.method==="GET"&&p==="/api/admin")return json(req,await state(env));
     if(req.method==="GET"&&p.startsWith("/api/admin/portrait/"))return portrait(req,env,p.slice(20),true);

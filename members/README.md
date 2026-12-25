@@ -49,3 +49,6 @@ Deploy the updated Worker first and verify roster preservation, then merge
 the approved branch into main. The existing secret and KV binding remain unchanged.
 `node tests/official-members-worker.test.mjs` includes About isolation, auth,
 validation, public visibility and revision checks.
+
+### About rules visibility and device approval
+The first four legacy rules default to Public; the fifth and later legacy rules default to Members Only, without rewriting stored content. Each rule has its own explicit audience in the editor; moving/deleting rules preserves audience. Public API responses never include private rule content. Member responses are no-store and require a separate 256-bit device credential; the owner approves only its SHA-256 fingerprint. The member needs notification permission and an existing push subscription in the browser to see the pairing control; these browser checks are not proof of membership. The owner must confirm identity before approving and manually revoke access when membership ends. This uses the existing Cloudflare KV only; old notification authorization remains separate, so prior notification enablement does not automatically grant access. Approval/revocation can take up to a minute to propagate in KV. Users may need to approve again if browser/PWA storage is cleared. No notification is sent automatically on rule publishing.

@@ -17,6 +17,8 @@ self.addEventListener('fetch', (event) => {
       const response = await fetch(event.request);
       const type = response.headers.get('content-type') || '';
       if (!response.ok || !type.includes('text/html')) return response;
+      // Independent member/Rules administration must not inject legacy Supabase scripts.
+      if (requested.pathname.startsWith(new URL('members/', self.registration.scope).pathname)) return response;
       let html = await response.text();
       const insertBeforeBodyClose = (source, snippet) => {
         const index = source.toLowerCase().lastIndexOf("</body>");
@@ -116,3 +118,4 @@ self.addEventListener('notificationclick',event=>{
  event.notification.close();const data=event.notification.data||{};const destination=new URL('./',self.registration.scope);destination.hash=data.audience==='members'?'rock-meeting-room':data.section||'notifications';const callId=data.kind==='call'&&/^[0-9a-f-]{36}$/i.test(data.call_id||'')?data.call_id:null;if(callId)destination.searchParams.set('call',callId);else if(data.audience==='members'&&data.notice_id)destination.searchParams.set('notice',data.notice_id);
  event.waitUntil((async()=>{const windows=await clients.matchAll({type:'window',includeUncontrolled:true});for(const client of windows){const current=new URL(client.url),scope=new URL(self.registration.scope);if(current.origin===scope.origin&&current.pathname.startsWith(scope.pathname)){await client.focus();client.postMessage({type:data.kind==='device-test'?'ROCK_DEVICE_TEST_OPEN':callId?'ROCK_CALL_OPEN':'ROCK_NOTICE_OPEN',...data});return;}}return clients.openWindow(destination.href);})());
 });
+
