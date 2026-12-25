@@ -30,7 +30,6 @@ export class RockOfficialMembers extends HTMLElement {
           <div class="dynamic role-base metallic"><span class="base-role"></span></div>
           <dl class="dynamic fields">${["PUBG","UID","JOINED","LOCATION"].map((label,i)=>`<div class="detail"><dt>${iconMarkup[i]}<span>${label}</span></dt><dd class="detail-${i}"></dd></div>`).join("")}</dl>
           <div class="base-clip" aria-hidden="true"><div class="base-perspective"><div class="base-spin">${Array.from({length:6},(_,i)=>`<span class="base-text" style="--angle:${i*60}deg">ROCK ESPORTS</span>`).join("")}</div></div></div>
-          <button class="arrow prev" aria-label="Previous member" type="button">❮</button><button class="arrow next" aria-label="Next member" type="button">❯</button>
           <div class="controls"><button type="button" class="pause" aria-label="Pause member slideshow">Ⅱ</button><div class="dots" role="group" aria-label="Choose member"></div><span class="counter"></span></div>
           <span class="demo-label" hidden>DESIGN PREVIEW · ILLUSTRATIVE PORTRAIT</span>
         </div>
@@ -38,8 +37,6 @@ export class RockOfficialMembers extends HTMLElement {
       </section>`;
     this.wrap=this.shadowRoot.querySelector(".wrap");this.scene=this.shadowRoot.querySelector(".scene");
     this.$=s=>this.shadowRoot.querySelector(s);
-    this.$(".prev").onclick=()=>this.go(-1);
-    this.$(".next").onclick=()=>this.go(1);
     this.$(".pause").onclick=()=>{this.playing=!this.playing;this.updatePause();this.schedule()};
     this.scene.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();this.go(e.key==="ArrowLeft"?-1:1)}});
     this.observer=new IntersectionObserver(([e])=>{this.visible=e.isIntersecting;this.schedule()},{threshold:.05});
@@ -62,7 +59,6 @@ export class RockOfficialMembers extends HTMLElement {
     this.index=0;this.speed=Math.min(60,Math.max(2,Number(data?.speed)||5));this.rotation=Math.min(30,Math.max(3,Number(data?.rotation)||20));
     this.scene.style.setProperty("--rotation",this.rotation+"s");this.wrap.hidden=!this.items.length;
     this.$(".demo-label").hidden=!data?.demo;
-    this.$(".prev").hidden=this.$(".next").hidden=this.items.length<=1;
     this.renderDots();this.show();this.schedule();
   }
   renderDots(){
