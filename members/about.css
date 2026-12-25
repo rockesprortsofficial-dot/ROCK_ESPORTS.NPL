@@ -1,0 +1,11 @@
+/* Scoped to the new About content; retain the existing site cards. */
+#about #aboutText,#about #visionText,.rock-about-preview #aboutText,.rock-about-preview #visionText{white-space:pre-wrap;overflow-wrap:anywhere}
+.rock-rules[hidden]{display:none!important}
+.rock-rules{margin-top:18px;padding:clamp(18px,3vw,30px);border:1px solid #224564;border-radius:16px;background:linear-gradient(135deg,#0b1b2c,#0c2338);color:#f0f6ff;box-shadow:0 8px 28px #0002}
+.rock-rules h3{font-size:clamp(20px,3vw,28px);line-height:1.2;margin:0 0 18px;color:#fff;overflow-wrap:anywhere}
+.rock-rules ol{list-style:none;counter-reset:rockRule;margin:0;padding:0;display:grid;gap:12px}
+.rock-rules li{counter-increment:rockRule;position:relative;padding:14px 14px 14px 52px;border:1px solid #27465f;background:#081a2b;border-radius:10px;overflow-wrap:anywhere}
+.rock-rules li::before{content:counter(rockRule,decimal-leading-zero);position:absolute;top:14px;left:13px;display:grid;place-items:center;width:29px;height:29px;border-radius:7px;background:#086fba;color:white;font-weight:800;font-size:12px;font-variant-numeric:tabular-nums}
+.rock-rules li h4{font-size:16px;line-height:1.4;color:#f3f8ff;margin:0 0 5px;font-weight:700}
+.rock-rules li p{white-space:pre-wrap;margin:0;line-height:1.65;color:#c8d9e8}
+@media(max-width:500px){.rock-rules{padding:16px}.rock-rules li{padding:12px 10px 12px 44px}.rock-rules li::before{top:12px;left:9px;width:26px;height:26px}.rock-rules li p{font-size:14px}}

@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>ROCK ESPORTS | About &amp; Rules Owner Control</title>
+<link rel="stylesheet" href="admin.css"><link rel="stylesheet" href="about.css"><link rel="stylesheet" href="about-admin.css"></head>
+<body><main><header><div><h1>ABOUT &amp; RULES</h1><p>ROCK ESPORTS · OWNER CONTROL</p></div><nav aria-label="Owner navigation"><a href="admin.html">Members</a> · <a href="../#about">Website ↗</a></nav></header>
+<section id="login" class="panel"><h2>Owner Access</h2><p>Official Members मा प्रयोग हुने उही Owner Key राख्नुहोस्।</p><form id="loginForm"><label>Owner access key<input id="key" type="password" autocomplete="off" minlength="32" required></label><button class="gold" type="submit">UNLOCK ADMIN</button></form><p id="loginStatus" role="status"></p></section>
+<section id="editor" hidden>
+<div id="demoNotice" class="notice" hidden>PRIVATE PREVIEW — Sample rules are illustrative, not official. Nothing is published.</div>
+<div class="toolbar"><h2>About &amp; Rules Editor</h2><button id="logout" type="button">Lock</button></div>
+<div class="about-editor-layout">
+<section class="panel"><h3>About introduction</h3><p class="small">Leave a field blank to keep the website's existing text. The current About is not erased.</p>
+<label>Main About text<textarea id="aboutTextInput" rows="5" maxlength="6000" placeholder="Keep existing About text"></textarea></label>
+<h3>Vision card</h3><label>Label / Tag<input id="visionTagInput" maxlength="80" placeholder="ROCK ESPORTS"></label>
+<label>Heading<input id="visionTitleInput" maxlength="160" placeholder="Built for Competition."></label>
+<label>Description<textarea id="visionTextInput" rows="4" maxlength="4000" placeholder="Keep existing vision description"></textarea></label>
+<h3>Official rules</h3><label>Section title<input id="rulesTitleInput" maxlength="120" value="RULES &amp; REGULATIONS"></label>
+<div id="ruleList"></div><button type="button" id="addRule" class="gold">＋ ADD RULE</button>
+<p class="small">Write your own rules in Nepali or English. The section is hidden from the public until at least one rule is published.</p>
+</section>
+<section class="panel preview-panel"><h3>Public About preview</h3><p class="small">Only Save &amp; Publish makes changes visible to everyone.</p>
+<div class="rock-about-preview" id="aboutPreview"><h2>About ROCK ESPORTS</h2><p class="small">Official Organization Profile</p><div class="about-preview-grid"><div class="preview-card" id="aboutText"></div><div class="preview-card preview-vision"><span class="preview-tag" id="visionTag"></span><h3 id="visionTitle"></h3><p id="visionText"></p></div></div><section id="rock-rules" class="rock-rules" aria-labelledby="rockRulesTitle" hidden><h3 id="rockRulesTitle">RULES &amp; REGULATIONS</h3><ol id="rockRulesList"></ol></section></div>
+</section>
+</div><section class="panel"><div class="toolbar"><button class="gold" id="save" type="button">SAVE &amp; PUBLISH</button><button id="reload" type="button">RELOAD SAVED CONTENT</button></div><p id="status" role="status" aria-live="polite"></p><p class="small">This editor uses only the independent Cloudflare members service. It does not use Supabase. Existing About text is retained unless an override is published.</p></section>
+</section></main><script type="module" src="about-admin.js"></script></body></html>

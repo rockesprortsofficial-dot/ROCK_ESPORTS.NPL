@@ -24,3 +24,28 @@ assert.equal((await api("/api/admin","PUT",JSON.stringify(newRoster),true)).stat
 await api("/api/admin","PUT",JSON.stringify({...stored,members:[]}),true);
 assert.equal((await api("/api/portrait/"+photo.photo)).status,404);
 console.log("PASS: independent API, unauthorized rejection, origin restriction, photo upload, private/public visibility, stale write rejection and removal.");
+
+// Separate About/Rules content: never touches the member roster.
+assert.equal((await api("/api/admin/about")).status,401);
+assert.equal((await api("/api/admin/about","PUT",JSON.stringify({}),false)).status,401);
+assert.equal((await api("/api/admin/about","GET",undefined,true,"https://evil.test")).status,403);
+const originalAbout=await (await api("/api/about")).json();
+assert.equal(originalAbout.version,"0");
+assert.deepEqual(originalAbout.profile,{aboutText:"",visionTag:"",visionTitle:"",visionText:""});
+assert.deepEqual(originalAbout.rules,[]);
+const rosterBefore=await (await api("/api/admin","GET",undefined,true)).json();
+const aboutDraft={version:"0",profile:{...originalAbout.profile,visionTitle:"Our Vision",visionText:"अनुशासन र एकता"},rulesTitle:"OFFICIAL RULES",rules:[{title:"Respect",body:"Respect all members."},{title:"नेपाली नियम",body:"आपसी समझदारी राख्ने।"}]};
+const aboutResult=await api("/api/admin/about","PUT",JSON.stringify(aboutDraft),true);
+assert.equal(aboutResult.status,200);
+const aboutPublished=await aboutResult.json();
+assert.deepEqual(aboutPublished.rules,aboutDraft.rules);
+assert.equal((await (await api("/api/about")).json()).profile.visionTitle,"Our Vision");
+assert.deepEqual(await (await api("/api/admin","GET",undefined,true)).json(),rosterBefore);
+assert.equal((await api("/api/admin/about","PUT",JSON.stringify(aboutDraft),true)).status,409);
+assert.equal((await api("/api/admin/about","PUT",JSON.stringify({...aboutPublished,rules:[{title:"Empty",body:""}]}),true)).status,400);
+assert.equal((await api("/api/admin/about","PUT",JSON.stringify({...aboutPublished,profile:{...aboutPublished.profile,visionTitle:"x".repeat(161)}}),true)).status,400);
+const resetAbout=await api("/api/admin/about","PUT",JSON.stringify({...originalAbout,version:aboutPublished.version}),true);
+assert.equal(resetAbout.status,200);
+assert.deepEqual((await (await api("/api/about")).json()).rules,[]);
+assert.deepEqual(await (await api("/api/admin","GET",undefined,true)).json(),rosterBefore);
+console.log("PASS: public About defaults, owner-only edits, Nepali rules, validation, stale write rejection, roster isolation, restoring original text.");

@@ -1,8 +1,11 @@
 /* Dedicated Cloudflare Worker. Bind KV as MEMBERS and a high-entropy
    secret as OWNER_KEY. No dependency on the existing website backend. */
 const SITE="https://rockesprortsofficial-dot.github.io", STORE="members-v1";
+const ABOUT_STORE="about-rules-v1";
 const MAX=250, MAX_IMAGE=240000, HASH=/^[a-f0-9]{64}$/, ID=/^[a-zA-Z0-9_-]{1,80}$/;
 const empty=()=>({version:"0",speed:5,rotation:20,members:[]});
+const emptyAbout=()=>({version:"0",profile:{aboutText:"",visionTag:"",visionTitle:"",visionText:""},rulesTitle:"RULES & REGULATIONS",rules:[]});
+const aboutState=async env=>await env.MEMBERS.get(ABOUT_STORE,"json")||emptyAbout();
 const cors=(req)=>req.headers.get("Origin")===SITE?{"Access-Control-Allow-Origin":SITE,"Vary":"Origin"}:{};
 const headers=(req,cache="no-store")=>({...cors(req),"Cache-Control":cache,"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
 const json=(req,value,status=200,cache="no-store")=>new Response(JSON.stringify(value),{status,headers:{...headers(req,cache),"Content-Type":"application/json; charset=utf-8"}});
@@ -28,6 +31,20 @@ function validate(data){
   });
   return {version:crypto.randomUUID(),speed:number(data.speed,2,60,5),rotation:number(data.rotation,3,30,20),members};
 }
+function validateAbout(data){
+  if(!data||typeof data!=="object"||!data.profile||typeof data.profile!=="object"||Array.isArray(data.profile)||!Array.isArray(data.rules)||data.rules.length>100)throw Error("Invalid About or rules (maximum 100).");
+  const limits={aboutText:6000,visionTag:80,visionTitle:160,visionText:4000};
+  const bounded=(value,max)=>{if(typeof value!=="string"||value.length>max)throw Error("Text exceeds its allowed length.");return value.trim()};
+  const profile={};for(const [key,max] of Object.entries(limits))profile[key]=bounded(data.profile[key]??"",max);
+  const rulesTitle=bounded(data.rulesTitle??"",120)||"RULES & REGULATIONS";
+  const rules=data.rules.map(rule=>{
+    if(!rule||typeof rule!=="object"||Array.isArray(rule))throw Error("Invalid rule.");
+    const title=bounded(rule.title??"",160),body=bounded(rule.body??"",3000);
+    if(!body)throw Error("Each rule needs a description.");
+    return {title,body};
+  });
+  return {version:crypto.randomUUID(),profile,rulesTitle,rules};
+}
 function detect(bytes){
   if(bytes.length<12)return null;
   if([137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))return "image/png";
@@ -50,6 +67,7 @@ export default {async fetch(req,env){
   }
   if(!env.MEMBERS)return json(req,{error:"Member storage not configured"},503);
   try{
+    if(req.method==="GET"&&p==="/api/about")return json(req,await aboutState(env),200,"public, max-age=60");
     if(req.method==="GET"&&p==="/api/members"){
       const s=await state(env);return json(req,{...s,members:s.members.filter(m=>!m.hidden)},200,"public, max-age=60");
     }
@@ -60,6 +78,16 @@ export default {async fetch(req,env){
     // configured in this Worker authorizes reads of hidden members or writes.
     const origin=req.headers.get("Origin");if(origin&&origin!==SITE)return json(req,{error:"Origin not allowed"},403);
     if(!(await owner(req,env)))return json(req,{error:"Owner authorization required"},401);
+    if(req.method==="GET"&&p==="/api/admin/about")return json(req,await aboutState(env));
+    if(req.method==="PUT"&&p==="/api/admin/about"){
+      if(Number(req.headers.get("Content-Length")||0)>160000)return json(req,{error:"About and rules too large"},413);
+      const reader=req.body?.getReader();if(!reader)return json(req,{error:"Missing About content"},400);
+      const decoder=new TextDecoder();let raw="",bytes=0;
+      while(true){const {value,done}=await reader.read();if(done)break;bytes+=value.length;if(bytes>160000){await reader.cancel();return json(req,{error:"About and rules too large"},413)}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();
+      const draft=JSON.parse(raw),old=await aboutState(env);
+      if(draft.version!==old.version)return json(req,{error:"About or rules changed. Reload before saving."},409);
+      const next=validateAbout(draft);await env.MEMBERS.put(ABOUT_STORE,JSON.stringify(next));return json(req,next);
+    }
     if(req.method==="GET"&&p==="/api/admin")return json(req,await state(env));
     if(req.method==="GET"&&p.startsWith("/api/admin/portrait/"))return portrait(req,env,p.slice(20),true);
     if(req.method==="POST"&&p==="/api/admin/photo"){

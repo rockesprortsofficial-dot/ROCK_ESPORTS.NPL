@@ -34,3 +34,18 @@ The public banner remains hidden until a valid, nonempty roster is loaded.
 
 ## Verification
 `node tests/official-members-worker.test.mjs` tests with in-memory KV: authentication, CORS, private/public portrait access, hidden filtering, simple conflict detection, removal. Frontend requires real browser review; local Chromium executable was unavailable during development. 
+
+
+## About & Rules (staged extension)
+The separate About/Rules owner page at `members/about-admin.html` uses the same
+`OWNER_KEY` and KV namespace, but the independent key `about-rules-v1`.
+Public GET `/api/about` is cached for 60 seconds; only authenticated
+GET/PUT `/api/admin/about` can read or publish through the editor.
+The new public section is within About, below the existing introduction and
+vision card. Blank profile fields leave the original website content intact;
+publishing a nonempty field overrides that specific text. Rules are hidden until
+the owner publishes at least one. No example rules are published.
+Deploy the updated Worker first and verify roster preservation, then merge
+the approved branch into main. The existing secret and KV binding remain unchanged.
+`node tests/official-members-worker.test.mjs` includes About isolation, auth,
+validation, public visibility and revision checks.
