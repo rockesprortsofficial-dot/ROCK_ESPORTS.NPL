@@ -21,7 +21,7 @@ export class RockOfficialMembers extends HTMLElement {
       <section class="wrap" aria-label="ROCK ESPORTS official members" hidden>
         <div class="scene" role="region" aria-label="Official members carousel">
           <img class="stage" src="${stage}" alt="" width="1672" height="941" decoding="async">
-          <span class="led led-ring" aria-hidden="true"></span><span class="led led-panel" aria-hidden="true"></span>
+          <span class="led led-ring" aria-hidden="true"></span><span class="led-orbit led-orbit-blue" aria-hidden="true"></span><span class="led-orbit led-orbit-white" aria-hidden="true"></span><span class="led led-panel" aria-hidden="true"></span>
           <span class="led led-platform" aria-hidden="true"></span><span class="led-scan" aria-hidden="true"></span>
           <div class="dynamic portrait-area"><span class="portrait-fallback" aria-hidden="true">♟</span><img class="portrait" alt="" hidden></div>
           <div class="dynamic namebox metallic"><span class="member-name"></span><span class="nationality" aria-label="Nationality"></span></div>

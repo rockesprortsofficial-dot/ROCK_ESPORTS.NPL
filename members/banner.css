@@ -23,6 +23,14 @@
 .detail dd{margin:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.detail dd::before{content:": ";color:#a8c1d8}
 .led{pointer-events:none;position:absolute;z-index:2;animation:rockPulse 3.8s ease-in-out infinite alternate}
 .led-ring{left:11.2%;top:20.4%;width:31.4%;height:54.3%;border:.2cqw solid #51edff;border-radius:50%;box-shadow:0 0 .9cqw #00bfff,inset 0 0 .7cqw #01d1ff}
+/* Two independently moving LED tracks; the stationary clip hides the lights behind the gold nameplate. */
+.led-orbit{position:absolute;pointer-events:none;z-index:4;isolation:isolate}
+.led-orbit::before,.led-orbit::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--orbit-track);animation:rockOrbit var(--orbit-duration) linear infinite;animation-direction:var(--orbit-direction,normal)}
+.led-orbit::before{-webkit-mask-image:radial-gradient(circle closest-side,transparent 92%,#000 96%,#000 98%,transparent 100%);mask-image:radial-gradient(circle closest-side,transparent 92%,#000 96%,#000 98%,transparent 100%);filter:blur(.12cqw);opacity:.85}
+.led-orbit::after{-webkit-mask-image:radial-gradient(circle closest-side,transparent 96%,#000 97%,#000 99%,transparent 100%);mask-image:radial-gradient(circle closest-side,transparent 96%,#000 97%,#000 99%,transparent 100%)}
+.led-orbit-blue{left:11.5%;top:20.3%;width:30.9%;height:54.9%;clip-path:inset(-3% -3% 7% -3%);--orbit-duration:8s;--orbit-direction:normal;--orbit-track:conic-gradient(transparent 0deg,#008dff44 8deg,#0099ff 26deg,#64efff 40deg,#efffff 45deg,transparent 48deg,transparent 120deg,#008dff44 128deg,#0099ff 146deg,#64efff 160deg,#efffff 165deg,transparent 168deg,transparent 240deg,#008dff44 248deg,#0099ff 266deg,#64efff 280deg,#efffff 285deg,transparent 288deg)}
+.led-orbit-white{left:9.95%;top:17.55%;width:34%;height:60.4%;clip-path:inset(-3% -3% 11% -3%);--orbit-duration:11s;--orbit-direction:reverse;--orbit-track:conic-gradient(transparent 0deg,transparent 24deg,#fff 28deg,#f4fbff 33deg,#d9ebff 40deg,#e7f4ff55 55deg,transparent 69deg,transparent 144deg,#fff 148deg,#f4fbff 153deg,#d9ebff 160deg,#e7f4ff55 175deg,transparent 189deg,transparent 264deg,#fff 268deg,#f4fbff 273deg,#d9ebff 280deg,#e7f4ff55 295deg,transparent 309deg)}
+@keyframes rockOrbit{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 .led-panel{left:44.2%;top:32.8%;height:.23cqw;width:44.2%;background:#c9faff;box-shadow:0 0 .7cqw .3cqw #0ce1ff;animation-delay:-1.5s}
 .led-platform{left:10.5%;top:92.5%;width:39%;height:.35cqw;border-radius:50%;background:#71f4ff;box-shadow:0 0 1cqw .25cqw #00bfff;animation-delay:-2.7s}
 .led-scan{position:absolute;z-index:2;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 42%,#a8eeff18 49%,#ffebad16 51%,transparent 57%);background-size:300% 100%;animation:rockSweep 8s linear infinite;mix-blend-mode:screen}
@@ -39,7 +47,7 @@
 .demo-label{position:absolute;top:1%;right:1%;z-index:9;background:#031121d9;color:#eaf5ff;padding:.28cqw .52cqw;border:1px solid #77bbff;font-size:.84cqw}
 .mobile-details{display:none}button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 @container(max-width:620px){.mobile-details{display:flex;gap:3px;flex-direction:column;background:linear-gradient(120deg,#0d213e,#071526);padding:10px 12px;border:1px solid #21679e;border-top:0;font-size:12px}.mobile-name{font-size:16px;color:#fff}.mobile-role{color:#ffdc79;font-weight:bold}.mobile-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}.mobile-grid div{min-width:0}.mobile-grid small{display:block;color:#9cc0e1;font-size:10px}.mobile-grid strong{display:block;overflow-wrap:anywhere}.scene{border-radius:5px 5px 0 0}.controls{width:34%;left:36%;gap:1.2cqw;min-height:9%;}.controls button{font-size:2.7cqw}.controls .dot{width:2.6cqw;height:2.6cqw}.counter{font-size:2.1cqw}.demo-label{font-size:1.8cqw}.fields{font-size:1.65cqw}}
-@media(prefers-reduced-motion:reduce){.led,.led-scan,.base-spin,.arrive{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.led,.led-scan,.base-spin,.arrive,.led-orbit::before,.led-orbit::after{animation:none!important}}
 
 .namebox.arrive,.role-base.arrive,.role-gold.arrive{animation:labelAppear .30s ease-out}@keyframes labelAppear{from{opacity:.6}to{opacity:1}}
 @container(max-width:620px){.metallic span{text-shadow:0 .10cqw 0 #7d8b9c,0 .16cqw .08cqw #06101c}.namebox .nationality{text-shadow:none;filter:none}.role-base .base-role{letter-spacing:.025em}}
