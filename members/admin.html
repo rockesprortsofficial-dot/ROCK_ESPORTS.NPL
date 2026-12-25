@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>ROCK ESPORTS | Official Members Owner Control</title>
+<link rel="stylesheet" href="admin.css"></head><body>
+<main><header><div><h1>OFFICIAL MEMBERS</h1><p>ROCK ESPORTS · OWNER ADMIN CONTROL</p></div><a href="../">Website ↗</a></header>
+<section id="login" class="panel"><h2>Independent Owner Access</h2><p>यो नयाँ प्रणालीको छुट्टै Owner key हो। पुरानो वेबसाइटको Login वा Supabase प्रयोग हुँदैन।</p><form id="loginForm"><label>Owner access key<input id="key" type="password" autocomplete="off" required minlength="32"></label><button class="gold" type="submit">UNLOCK ADMIN</button></form><p id="loginStatus" role="status"></p></section>
+<section id="editor" hidden>
+ <div id="demoNotice" class="notice" hidden>PRIVATE DESIGN PREVIEW — no real publication. Sample photo and details are illustrative.</div>
+ <div class="toolbar"><h2>Member management</h2><button id="add" class="gold" type="button">＋ ADD MEMBER</button><button id="logout" type="button">Lock</button></div>
+ <div class="grid">
+  <aside class="panel"><div class="listhead"><h3>Members</h3><span id="count"></span></div><div id="list"></div><h3>Animation settings</h3><label>Member slide (seconds)<input id="speed" type="number" min="2" max="60" value="5"></label><label>Rotation (seconds per turn)<input id="rotation" type="number" min="3" max="30" value="8"></label><label class="small">Lower rotation value = faster.</label></aside>
+  <div class="panel"><h3>Live design preview</h3><rock-official-members id="preview" manual></rock-official-members><p class="small">Selected member is shown in the same design. The ROCK ESPORTS base keeps rotating.</p>
+   <div id="form" hidden><h3>Selected member details</h3>
+   <div class="form-grid"><label>Full name<input data-field="name" maxlength="72"></label><label>Position / पद<input data-field="role" maxlength="70"></label><label>PUBG name<input data-field="pubg" maxlength="60"></label><label>PUBG UID<input data-field="uid" inputmode="numeric" maxlength="24"></label><label>Joined date<input data-field="joined" type="date"></label><label>Location / Country<input data-field="location" maxlength="60"></label><label>Location flag<select data-field="country"></select></label><label>Nationality flag<select data-field="nationality"></select></label>
+   <label class="wide">Member photo<input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/*"></label>
+   <div class="wide photoactions"><button id="cutout" type="button">AUTO REMOVE BACKGROUND</button><button id="undo" type="button">Restore original</button><button id="clearPhoto" type="button">Remove photo</button><span id="photoStatus" role="status"></span></div>
+   <label>Zoom / crop<input data-field="zoom" type="range" min=".5" max="2.5" step=".05"></label><label>Position X<input data-field="x" type="range" min="-30" max="30" step="1"></label><label>Position Y<input data-field="y" type="range" min="-30" max="30" step="1"></label><label class="check"><input data-field="hidden" type="checkbox"> Hide from public</label>
+   </div><button type="button" id="delete" class="danger">DELETE MEMBER</button>
+   </div>
+  </div>
+ </div>
+ <section class="panel"><div class="toolbar"><button id="previewAll" type="button">PREVIEW ALL MEMBERS</button><button id="save" class="gold" type="button">SAVE &amp; PUBLISH</button><button id="backup" type="button">DOWNLOAD BACKUP</button><label class="filebtn">RESTORE BACKUP<input id="restore" type="file" accept=".json,application/json"></label></div><p id="status" role="status" aria-live="polite"></p><p class="small">Photos are resized automatically. AI cutout executes in the browser; the model may require a first-time download. Public photos and details are released only when you choose Save &amp; Publish. Limit 250 members per roster; independent Cloudflare free limits apply.</p></section>
+</section></main><script type="module" src="admin.js"></script></body></html>
