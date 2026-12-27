@@ -35,3 +35,39 @@
 @media(prefers-reduced-motion:no-preference){:is(#wow-tournament,#wowAdminTournament) .wow-reveal{animation:wow-reveal .5s ease-out}@keyframes wow-reveal{from{transform:translateY(8px);opacity:.3}to{transform:translateY(0);opacity:1}}}
 #live-draw #wowDrawView{display:block;margin:8px 0 16px}
 .wow-shared-chit img[alt="Team logo"]{width:40px;height:40px;object-fit:contain}
+
+/* Registration closed: keep the original blue LED orbit concentric with the logo,
+   including on narrow devices. Scoped to the closed card only. */
+#registration #rockRegClosed>.rock-reg-energy{display:none}
+#registration #rockRegClosed .rock-reg-closed-content{width:100%;min-width:0}
+#registration #rockRegClosed .rock-reg-closed-logo{
+  position:relative;isolation:isolate;display:grid;place-items:center;flex:none;
+  width:min(470px,100%);height:auto;aspect-ratio:1;max-width:none;max-height:none;
+  margin:12px 0 10px;padding:0;overflow:visible;border-radius:50%;
+  background:transparent;outline:1px solid #50ceff55;
+  box-shadow:0 0 25px #078fff33,inset 0 0 26px #078fff22;
+}
+#registration #rockRegClosed .rock-reg-closed-logo img{
+  position:relative;z-index:1;width:70.212766%;height:70.212766%;aspect-ratio:1;
+  object-fit:cover;border-radius:50%;background:#fff;filter:none;
+  box-shadow:0 0 0 5px #49cfff55,0 0 34px #0b9fffaa;
+}
+#registration #rockRegClosed .rock-reg-closed-logo::before,
+#registration #rockRegClosed .rock-reg-closed-logo::after{
+  content:"";position:absolute;z-index:0;inset:2.77%;border:2px solid transparent;
+  border-top-color:#64dcff;border-right-color:#168cff;border-radius:50%;
+  filter:drop-shadow(0 0 8px #12bfff);transform-origin:center;
+  animation:rockRegInnerSpin 5s linear infinite;pointer-events:none;
+}
+#registration #rockRegClosed .rock-reg-closed-logo::after{
+  inset:5.74%;border-width:1px;border-top-color:#fff;border-right-color:#087fff;
+  opacity:.72;animation-duration:8s;animation-direction:reverse;
+}
+@media(max-width:700px){
+  #registration #rockRegClosed .rock-reg-closed-logo{width:min(390px,100%)}
+  #registration #rockRegClosed .rock-reg-closed-logo img{width:69.230769%;height:69.230769%}
+}
+@media(prefers-reduced-motion:reduce){
+  #registration #rockRegClosed .rock-reg-closed-logo::before,
+  #registration #rockRegClosed .rock-reg-closed-logo::after{animation:none}
+}
