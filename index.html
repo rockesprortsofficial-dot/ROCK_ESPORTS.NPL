@@ -698,6 +698,7 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
  <div id="rockSiteMenu" hidden aria-label="ROCK ESPORTS links">
   <a class="rock-finance-nav" href="#finance-management">FINANCE MANAGEMENT SYSTEM</a>
   <a href="#levy">LEVY FORM</a>
+  <a href="#payment-qr">PAYMENT QR</a>
   <a href="#rock-meeting-room">🔐 ROCK ESPORTS MEETING ROOM</a>
  </div>
 </nav>
@@ -758,6 +759,18 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
   </div>
  </div>
 </section>
+<section id="payment-qr" class="section" hidden>
+ <div class="container">
+  <div class="head"><div><h2><span>PAYMENT</span> QR</h2></div></div>
+  <div id="rockPaymentQrCard" style="max-width:540px;margin:0 auto;text-align:center;padding:clamp(12px,4vw,24px);border:1px solid #28618b;border-radius:16px;background:#0b2133">
+   <p id="rockPaymentQrStatus" role="status">Loading payment QR…</p>
+   <img id="rockPaymentQrImage" hidden alt="ROCK ESPORTS official payment QR" style="display:block;max-width:100%;width:auto;height:auto;max-height:70vh;object-fit:contain;margin:0 auto;background:white;border-radius:8px">
+   <a id="rockPaymentQrDownload" class="module-btn" hidden download="ROCK-ESPORTS-PAYMENT-QR" style="margin-top:16px">DOWNLOAD QR</a>
+  </div>
+ </div>
+ <script type="module" src="./members/payment-qr.js?v=1"></script>
+</section>
+<style>#payment-qr[hidden],#payment-qr [hidden]{display:none!important}</style>
 <section id="registration" class="section rock-registration-section">
  <div class="container">
   <div class="head"><div><h2><span>TOURNAMENT</span> REGISTRATION</h2><p>Official ROCK ESPORTS player registration · खेलाडी दर्ता</p></div><span class="module-tag">SECURE PLAYER ENTRY</span></div>
@@ -895,8 +908,9 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
 <div class="overlay" id="adminOverlay">
 <div class="modal">
 <div class="modal-head"><div><h2>ROCK ESPORTS — ADMIN / EDIT</h2><div class="hint">Edit text, banner, management, members, photos and social links. Changes are saved online for everyone.</div></div><div style="display:flex;gap:7px"><button class="logout" onclick="logoutAdmin()">LOG OUT</button><button class="close" onclick="closeAdmin()">✕</button></div></div>
-<div class="tabs"><button class="tab active" onclick="showTab('general',this)">General</button><button class="tab" onclick="showTab('pageTextEdit',this)">Website Text</button><button class="tab" type="button" onclick="showTab('rockAboutRulesAdmin',this)">ABOUT &amp; RULES</button><button class="tab" onclick="showTab('managementEdit',this)">Management 8</button><button class="tab" type="button" onclick="showTab('rockMembers3DAdmin',this)">OFFICIAL MEMBERS 3D</button><button class="tab" onclick="showTab('membersEdit',this)">Members 1–20</button><button class="tab" type="button" onclick="showTab('rr-admin',this);rockOpenRosterAdmin()">OFFICIAL TEAM ROSTER</button><button class="tab" onclick="showTab('tournamentEdit',this)">🏆 Tournament</button><button class="tab" onclick="showTab('liveDrawAdmin',this)">🎲 LIVE DRAW</button><button class="tab" onclick="showTab('tdmAdmin',this)">⚔ TDM ALL EDIT</button><button class="tab" onclick="showTab('registrationAdmin',this);rockRegAdminOpen()">📝 REGISTRATION</button><button class="tab" onclick="showTab('socialEdit',this)">Social Links</button><button class="tab" onclick="showTab('rockNotificationsAdmin',this);rockLoadNotificationsAdmin()">🔔 NOTIFICATIONS</button><button class="tab" onclick="showTab('rockVisitorsAdmin',this);rockLoadVisitorRecords()">👥 VISITOR RECORD</button></div>
+<div class="tabs"><button class="tab active" onclick="showTab('general',this)">General</button><button class="tab" onclick="showTab('pageTextEdit',this)">Website Text</button><button class="tab" type="button" onclick="showTab('rockAboutRulesAdmin',this)">ABOUT &amp; RULES</button><button class="tab" onclick="showTab('managementEdit',this)">Management 8</button><button class="tab" type="button" onclick="showTab('rockPaymentQrAdmin',this)">PAYMENT QR</button><button class="tab" type="button" onclick="showTab('rockMembers3DAdmin',this)">OFFICIAL MEMBERS 3D</button><button class="tab" onclick="showTab('membersEdit',this)">Members 1–20</button><button class="tab" type="button" onclick="showTab('rr-admin',this);rockOpenRosterAdmin()">OFFICIAL TEAM ROSTER</button><button class="tab" onclick="showTab('tournamentEdit',this)">🏆 Tournament</button><button class="tab" onclick="showTab('liveDrawAdmin',this)">🎲 LIVE DRAW</button><button class="tab" onclick="showTab('tdmAdmin',this)">⚔ TDM ALL EDIT</button><button class="tab" onclick="showTab('registrationAdmin',this);rockRegAdminOpen()">📝 REGISTRATION</button><button class="tab" onclick="showTab('socialEdit',this)">Social Links</button><button class="tab" onclick="showTab('rockNotificationsAdmin',this);rockLoadNotificationsAdmin()">🔔 NOTIFICATIONS</button><button class="tab" onclick="showTab('rockVisitorsAdmin',this);rockLoadVisitorRecords()">👥 VISITOR RECORD</button></div>
 <div id="rockAboutRulesAdmin" class="edit-section"><h3>ABOUT &amp; RULES</h3><p class="hint">Edit the About introduction, vision card and official public or members-only rules using the independent Members Owner Key. Existing About text stays until you publish a replacement.</p><a href="./members/about-admin.html" target="_blank" rel="noopener noreferrer" class="module-btn">OPEN ABOUT &amp; RULES OWNER CONTROL</a></div>
+<div id="rockPaymentQrAdmin" class="edit-section"><h3>PAYMENT QR</h3><p class="hint">Upload, replace or remove the public payment QR photo. Uses the independent Owner Key and Cloudflare storage, not Supabase.</p><a href="./members/payment-qr-admin.html" target="_blank" rel="noopener noreferrer" class="module-btn">OPEN PAYMENT QR OWNER CONTROL</a></div>
 <div id="rockMembers3DAdmin" class="edit-section"><h3>OFFICIAL MEMBERS 3D</h3><p class="hint">Independent owner control. Member photos and details are not stored in the existing website database.</p><a href="./members/admin.html" target="_blank" rel="noopener noreferrer" class="module-btn">OPEN MEMBER MANAGEMENT</a></div>
 <div id="rr-admin" class="edit-section" aria-label="Official Team Roster owner editor">
  <h3>OFFICIAL TEAM ROSTER</h3>

@@ -4,6 +4,7 @@ const map=new Map();
 const env={OWNER_KEY:"test-only-not-a-real-secret-1234567890",MEMBERS:{
   async get(k,type){const x=map.get(k);if(!x)return null;return type==="json"?JSON.parse(x.value):x.value},
   async list({prefix}){return {list_complete:true,keys:[...map].filter(([k])=>k.startsWith(prefix)).map(([name,record])=>({name,metadata:record.metadata}))}},
+  async delete(k){map.delete(k)},
   async getWithMetadata(k){return map.get(k)||{value:null,metadata:null}},
   async put(k,value,opts={}){map.set(k,{value:typeof value==="string"?value:value.buffer,metadata:opts.metadata})}
 }};
@@ -75,3 +76,21 @@ assert.equal((await api("/api/admin/about/devices","POST",JSON.stringify({action
 assert.equal((await (await api("/api/admin/about/devices","GET",undefined,true)).json()).devices.length,0);
 assert.deepEqual(await (await api("/api/admin","GET",undefined,true)).json(),rosterBefore);
 console.log("PASS: legacy safe defaults, explicit public/private, server filtering, original numbering, no-store, owner-only device approvals, token hashing, unauthorized denial, revocation, invalid legacy writes.");
+
+// Independent public payment QR: no member or About records touched.
+const beforeQR=[...map.entries()];
+assert.equal((await api("/api/payment-qr")).status,204);
+assert.equal((await api("/api/admin/payment-qr")).status,401);
+assert.equal((await api("/api/admin/payment-qr","PUT",bytes)).status,401);
+assert.equal((await api("/api/admin/payment-qr","POST")).status,401);
+assert.equal((await api("/api/admin/payment-qr","PUT",bytes,true,"https://evil.test")).status,403);
+assert.equal((await api("/api/admin/payment-qr","PUT",new Uint8Array(12),true)).status,400);
+assert.equal((await api("/api/admin/payment-qr","PUT",new Uint8Array(2*1024*1024+1),true)).status,413);
+assert.equal((await api("/api/admin/payment-qr","PUT",bytes,true)).status,200);
+assert.equal((await api("/api/payment-qr")).headers.get("Content-Type"),"image/png");
+assert.deepEqual(new Uint8Array(await (await api("/api/payment-qr")).arrayBuffer()),bytes);
+assert.deepEqual(new Uint8Array(await (await api("/api/admin/payment-qr","GET",undefined,true)).arrayBuffer()),bytes);
+assert.equal((await api("/api/admin/payment-qr","POST",undefined,true)).status,200);
+assert.equal((await api("/api/payment-qr")).status,204);
+assert.deepEqual([...map.entries()],beforeQR);
+console.log("PASS: Payment QR original bytes, owner-only upload and removal, public read, invalid/oversize rejection, independent storage.");

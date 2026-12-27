@@ -2,6 +2,7 @@
    secret as OWNER_KEY. No dependency on the existing website backend. */
 const SITE="https://rockesprortsofficial-dot.github.io", STORE="members-v1";
 const ABOUT_STORE="about-rules-v1", DEVICE_PREFIX="rules-device:";
+const PAYMENT_QR_STORE="payment-qr-v1", MAX_QR=2*1024*1024;
 const MAX=250, MAX_IMAGE=240000, HASH=/^[a-f0-9]{64}$/, ID=/^[a-zA-Z0-9_-]{1,80}$/;
 const empty=()=>({version:"0",speed:5,rotation:20,members:[]});
 const emptyAbout=()=>({version:"0",profile:{aboutText:"",visionTag:"",visionTitle:"",visionText:""},rulesTitle:"RULES & REGULATIONS",rules:[]});
@@ -79,6 +80,30 @@ async function portrait(req,env,id,admin){
   if(!file.value)return json(req,{error:"Not found"},404);
   return new Response(file.value,{headers:{...headers(req,admin?"no-store":"public, max-age=300"),"Content-Type":file.metadata?.mime||"application/octet-stream"}});
 }
+// Payment QR uses one independent KV record. Original pixels are preserved.
+async function paymentQr(req,env){
+  const file=await env.MEMBERS.getWithMetadata(PAYMENT_QR_STORE,"arrayBuffer");
+  if(!file.value)return new Response(null,{status:204,headers:headers(req)});
+  return new Response(file.value,{headers:{...headers(req),"Content-Type":file.metadata.mime}});
+}
+async function savePaymentQr(req,env){
+  if(Number(req.headers.get("Content-Length")||0)>MAX_QR)return json(req,{error:"QR photo must be 2 MB or smaller"},413);
+  const reader=req.body?.getReader();
+  if(!reader)return json(req,{error:"Choose a QR photo"},400);
+  const chunks=[];let size=0;
+  while(true){
+    const {value,done}=await reader.read();if(done)break;
+    size+=value.length;
+    if(size>MAX_QR){await reader.cancel();return json(req,{error:"QR photo must be 2 MB or smaller"},413)}
+    chunks.push(value);
+  }
+  const bytes=new Uint8Array(size);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+  const mime=detect(bytes);
+  if(!mime)return json(req,{error:"Only PNG, JPEG or WebP photos are accepted"},400);
+  await env.MEMBERS.put(PAYMENT_QR_STORE,bytes,{metadata:{mime,updatedAt:new Date().toISOString()}});
+  return json(req,{ok:true});
+}
 export default {async fetch(req,env){
   const url=new URL(req.url),p=url.pathname;
   if(req.method==="OPTIONS"){
@@ -87,6 +112,7 @@ export default {async fetch(req,env){
   }
   if(!env.MEMBERS)return json(req,{error:"Member storage not configured"},503);
   try{
+    if(req.method==="GET"&&p==="/api/payment-qr")return paymentQr(req,env);
     if(req.method==="GET"&&p==="/api/about")return json(req,audienceView(await aboutState(env),false));
     if(req.method==="GET"&&p==="/api/about/member"){
       const origin=req.headers.get("Origin");if(origin&&origin!==SITE)return json(req,{error:"Origin not allowed"},403);
@@ -103,6 +129,11 @@ export default {async fetch(req,env){
     // configured in this Worker authorizes reads of hidden members or writes.
     const origin=req.headers.get("Origin");if(origin&&origin!==SITE)return json(req,{error:"Origin not allowed"},403);
     if(!(await owner(req,env)))return json(req,{error:"Owner authorization required"},401);
+    if(p==="/api/admin/payment-qr"){
+      if(req.method==="GET")return paymentQr(req,env);
+      if(req.method==="PUT")return savePaymentQr(req,env);
+      if(req.method==="POST"){await env.MEMBERS.delete(PAYMENT_QR_STORE);return json(req,{ok:true})}
+    }
     if(req.method==="GET"&&p==="/api/admin/about")return json(req,audienceView(await aboutState(env),true));
     if(req.method==="GET"&&p==="/api/admin/about/devices")return json(req,{devices:await deviceList(env)});
     if(req.method==="POST"&&p==="/api/admin/about/devices"){
