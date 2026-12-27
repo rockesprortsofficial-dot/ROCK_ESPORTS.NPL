@@ -81,12 +81,12 @@ async function portrait(req,env,id,admin){
   return new Response(file.value,{headers:{...headers(req,admin?"no-store":"public, max-age=300"),"Content-Type":file.metadata?.mime||"application/octet-stream"}});
 }
 // Payment QR uses one independent KV record. Original pixels are preserved.
-async function paymentQr(req,env){
-  const file=await env.MEMBERS.getWithMetadata(PAYMENT_QR_STORE,"arrayBuffer");
+async function paymentQr(req,env,key=PAYMENT_QR_STORE){
+  const file=await env.MEMBERS.getWithMetadata(key,"arrayBuffer");
   if(!file.value)return new Response(null,{status:204,headers:headers(req)});
   return new Response(file.value,{headers:{...headers(req),"Content-Type":file.metadata.mime}});
 }
-async function savePaymentQr(req,env){
+async function savePaymentQr(req,env,key=PAYMENT_QR_STORE){
   if(Number(req.headers.get("Content-Length")||0)>MAX_QR)return json(req,{error:"QR photo must be 2 MB or smaller"},413);
   const reader=req.body?.getReader();
   if(!reader)return json(req,{error:"Choose a QR photo"},400);
@@ -101,10 +101,161 @@ async function savePaymentQr(req,env){
   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
   const mime=detect(bytes);
   if(!mime)return json(req,{error:"Only PNG, JPEG or WebP photos are accepted"},400);
-  await env.MEMBERS.put(PAYMENT_QR_STORE,bytes,{metadata:{mime,updatedAt:new Date().toISOString()}});
+  await env.MEMBERS.put(key,bytes,{metadata:{mime,updatedAt:new Date().toISOString()}});
   return json(req,{ok:true});
 }
-export default {async fetch(req,env){
+// Sponsorship data is separate from members, About, and the existing payment QR.
+const SPONSOR_QR="sponsor-payment-qr-v1", SPONSOR_PREFIX="sponsor-support:", SPONSOR_RATE="sponsor-rate:";
+const SPONSOR_LIMIT=2*1024*1024, SPONSOR_BODY=6*1024*1024, UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+async function sponsorJSON(req,max){
+  if(Number(req.headers.get("Content-Length")||0)>max)throw Error("Request too large");
+  const reader=req.body?.getReader();if(!reader)throw Error("Missing request");
+  let total=0,raw="";const decoder=new TextDecoder();
+  while(true){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>max){await reader.cancel();throw Error("Request too large")}raw+=decoder.decode(value,{stream:true})}
+  return JSON.parse(raw+decoder.decode());
+}
+function sponsorText(value,max,required=false){
+  if(typeof value!=="string"||value.length>max)throw Error("Invalid or oversized form field");
+  const t=value.trim();if(required&&!t)throw Error("Complete all required fields");return t;
+}
+function sponsorAttachment(file,receipt=false){
+  if(file==null)return null;
+  if(typeof file!=="object"||Array.isArray(file)||typeof file.data!=="string")throw Error("Invalid attachment");
+  if(file.data.length>Math.ceil(SPONSOR_LIMIT/3)*4||!(/^[A-Za-z0-9+/]+={0,2}$/).test(file.data)||file.data.length%4)throw Error("Attachment must be at most 2 MB");
+  const decoded=atob(file.data);if(!decoded.length||decoded.length>SPONSOR_LIMIT)throw Error("Attachment must be at most 2 MB");
+  const bytes=Uint8Array.from(decoded.slice(0,16),c=>c.charCodeAt(0));
+  const mime=detect(bytes)||(receipt&&decoded.startsWith("%PDF-")?"application/pdf":null);
+  if(!mime||file.mime!==mime)throw Error(receipt?"Receipt must be PNG, JPEG, WebP or PDF":"Photo/logo must be PNG, JPEG or WebP");
+  const fileName=sponsorText(file.name??"",120).replace(/[\x00-\x1f\x7f/\\]/g,"_")||"attachment";
+  return {name:fileName,mime,data:file.data};
+}
+function sponsorValidate(data){
+  if(!data||typeof data!=="object"||Array.isArray(data))throw Error("Invalid form");
+  if(data.website)throw Error("Unable to submit form");
+  if(!["sponsor","support"].includes(data.kind)||!["individual","organization"].includes(data.applicant)||!["planned","paid"].includes(data.paymentStatus))throw Error("Choose a support type and payment status");
+  const fullName=sponsorText(data.fullName,120,true),organizationName=data.applicant==="organization"?sponsorText(data.organizationName,150,true):"";
+  const phone=sponsorText(data.phone,40,true),email=sponsorText(data.email??"",160);
+  if(phone.length<5||!/[0-9]/.test(phone)||!/^[-+0-9().\s]+$/.test(phone))throw Error("Enter a valid contact number");
+  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error("Enter a valid email");
+  const country=sponsorText(data.country,100,true),purpose=sponsorText(data.purpose,1000,true),message=sponsorText(data.message??"",1500);
+  if(!["NPR","JPY","KRW","MYR","USD"].includes(data.currency))throw Error("Choose a supported currency");
+  const amount=data.amount===""||data.amount==null?null:Number(data.amount);
+  if((amount===null&&(data.kind==="support"||data.paymentStatus==="paid"))||(amount!==null&&(!Number.isFinite(amount)||amount<=0||amount>100000000)))throw Error("Enter a valid positive amount");
+  if(data.consent!==true)throw Error("Please confirm the information and privacy notice");
+  const identity=sponsorAttachment(data.identity),receipt=sponsorAttachment(data.receipt,true);
+  if(data.paymentStatus==="paid"&&!receipt)throw Error("Attach the payment receipt");
+  return {kind:data.kind,applicant:data.applicant,fullName,organizationName,phone,email,country,currency:data.currency,amount,paymentStatus:data.paymentStatus,purpose,message,identity,receipt};
+}
+const sponsorSummary=r=>({id:r.id,createdAt:r.createdAt,status:r.status,kind:r.kind,applicant:r.applicant,name:r.organizationName||r.fullName,currency:r.currency,amount:r.amount,paymentStatus:r.paymentStatus});
+async function sponsorSubmit(req,env,ctx){
+  if(req.headers.get("Origin")!==SITE)return json(req,{error:"Origin not allowed"},403);
+  if(!env.OWNER_KEY||env.OWNER_KEY.length<32)return json(req,{error:"Service unavailable"},503);
+  if(!(req.headers.get("Content-Type")||"").toLowerCase().startsWith("application/json"))return json(req,{error:"Invalid content type"},415);
+  // Best-effort short-lived IP throttle; never stores a raw IP address.
+  const hour=Math.floor(Date.now()/3600000),ip=req.headers.get("CF-Connecting-IP")||"unknown";
+  const digest=hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.OWNER_KEY+"|sponsor|"+hour+"|"+ip)));
+  const rateKey=SPONSOR_RATE+digest,count=Number(await env.MEMBERS.get(rateKey)||0);
+  if(count>=5)return json(req,{error:"Too many submissions. Please try later."},429);
+  const data=sponsorValidate(await sponsorJSON(req,SPONSOR_BODY));
+  const record={id:crypto.randomUUID(),createdAt:new Date().toISOString(),status:"pending",...data};
+  await env.MEMBERS.put(rateKey,String(count+1),{expirationTtl:3600});
+  await env.MEMBERS.put(SPONSOR_PREFIX+record.id,JSON.stringify(record),{metadata:sponsorSummary(record)});
+  if(ctx?.waitUntil)ctx.waitUntil(notifySponsorOwners(env).catch(()=>{}));
+  return json(req,{ok:true,reference:record.id},201);
+}
+async function sponsorList(req,env){
+  const cursor=new URL(req.url).searchParams.get("cursor");
+  if(cursor&&cursor.length>2048)return json(req,{error:"Invalid cursor"},400);
+  const page=await env.MEMBERS.list({prefix:SPONSOR_PREFIX,limit:30,...(cursor?{cursor}:{})});
+  const submissions=page.keys.filter(x=>x.metadata&&UUID.test(x.name.slice(SPONSOR_PREFIX.length))).map(x=>x.metadata).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  return json(req,{submissions,cursor:page.list_complete?null:page.cursor});
+}
+async function sponsorRecord(req,env,id){
+  if(!UUID.test(id))return json(req,{error:"Not found"},404);
+  const key=SPONSOR_PREFIX+id,record=await env.MEMBERS.get(key,"json");
+  if(!record)return json(req,{error:"Not found"},404);
+  if(req.method==="GET")return json(req,record);
+  if(req.method==="PUT"){
+    const update=await sponsorJSON(req,2048);
+    if(!["pending","approved","rejected"].includes(update.status))return json(req,{error:"Invalid status"},400);
+    record.status=update.status;record.reviewedAt=new Date().toISOString();
+    await env.MEMBERS.put(key,JSON.stringify(record),{metadata:sponsorSummary(record)});
+    return json(req,record);
+  }
+  return json(req,{error:"Not found"},404);
+}
+
+const PUSH_KEYS="sponsor-owner-vapid-v1", PUSH_PREFIX="sponsor-owner-push:";
+const utf8=s=>new TextEncoder().encode(s);
+const b64u=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+function unb64u(s){if(typeof s!=="string"||!/^[A-Za-z0-9_-]+$/.test(s)||s.length>2048)throw Error("Invalid push key");return Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(s.length/4)*4,"=")),c=>c.charCodeAt(0))}
+function joinBytes(...arrays){const result=new Uint8Array(arrays.reduce((n,a)=>n+a.length,0));let at=0;for(const a of arrays){result.set(a,at);at+=a.length}return result}
+let keyPromise;
+async function pushKeys(env,create=false){
+ const current=await env.MEMBERS.get(PUSH_KEYS,"json");if(current||!create)return current;
+ if(!keyPromise)keyPromise=(async()=>{const keys=/** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]));const record={publicKey:b64u(/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey("raw",keys.publicKey))),privateKey:await crypto.subtle.exportKey("jwk",keys.privateKey)};await env.MEMBERS.put(PUSH_KEYS,JSON.stringify(record));return record})().finally(()=>{keyPromise=null});
+ return keyPromise;
+}
+function validatePush(subscription){
+ if(!subscription||typeof subscription.endpoint!=="string"||subscription.endpoint.length>2000)throw Error("Invalid push endpoint");
+ const u=new URL(subscription.endpoint),h=u.hostname;
+ if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||!(h==="fcm.googleapis.com"||h==="android.googleapis.com"||h==="updates.push.services.mozilla.com"||h.endsWith(".push.services.mozilla.com")||h==="web.push.apple.com"||h.endsWith(".push.apple.com")||h.endsWith(".notify.windows.com")||h.endsWith(".wns.windows.com")))throw Error("Unsupported push provider");
+ const key=unb64u(subscription.keys?.p256dh),auth=unb64u(subscription.keys?.auth);
+ if(key.length!==65||key[0]!==4||auth.length!==16)throw Error("Invalid push subscription keys");
+ return {endpoint:u.href,keys:{p256dh:subscription.keys.p256dh,auth:subscription.keys.auth}};
+}
+async function pushId(sub){return hex(await crypto.subtle.digest("SHA-256",utf8(sub.endpoint)))}
+async function hkdf(ikm,salt,info,length){const key=await crypto.subtle.importKey("raw",ikm,"HKDF",false,["deriveBits"]);return new Uint8Array(await crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt,info},key,length*8))}
+async function encryptPush(sub,payload){
+ const client=unb64u(sub.keys.p256dh),auth=unb64u(sub.keys.auth),ephemeral=/** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]));
+ const server=new Uint8Array(/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey("raw",ephemeral.publicKey))),publicKey=await crypto.subtle.importKey("raw",client,{name:"ECDH",namedCurve:"P-256"},false,[]);
+ const secret=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:publicKey},ephemeral.privateKey,256));
+ const ikm=await hkdf(secret,auth,joinBytes(utf8("WebPush: info\0"),client,server),32),salt=crypto.getRandomValues(new Uint8Array(16));
+ const cek=await hkdf(ikm,salt,utf8("Content-Encoding: aes128gcm\0"),16),nonce=await hkdf(ikm,salt,utf8("Content-Encoding: nonce\0"),12);
+ const aes=await crypto.subtle.importKey("raw",cek,"AES-GCM",false,["encrypt"]),cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce},aes,joinBytes(utf8(payload),new Uint8Array([2]))));
+ const header=new Uint8Array(21);header.set(salt);new DataView(header.buffer).setUint32(16,4096);header[20]=server.length;
+ return joinBytes(header,server,cipher);
+}
+async function sendOwnerPush(subscription,keys,test=false){
+ const sub=validatePush(subscription),aud=new URL(sub.endpoint).origin,now=Math.floor(Date.now()/1000);
+ const claim=b64u(utf8(JSON.stringify({typ:"JWT",alg:"ES256"})))+"."+b64u(utf8(JSON.stringify({aud,exp:now+3600,sub:SITE+"/ROCK_ESPORTS.NPL/"})));
+ const signingKey=await crypto.subtle.importKey("jwk",keys.privateKey,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]),signature=b64u(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},signingKey,utf8(claim)));
+ const body=await encryptPush(sub,JSON.stringify({type:test?"sponsorship-test":"sponsorship-received"}));
+ return fetch(sub.endpoint,{method:"POST",redirect:"error",headers:{Authorization:"vapid t="+claim+"."+signature+", k="+keys.publicKey,"Content-Type":"application/octet-stream","Content-Encoding":"aes128gcm",TTL:"1800",Urgency:"normal"},body});
+}
+async function notifySponsorOwners(env){
+ const keys=await pushKeys(env);if(!keys)return;
+ const page=await env.MEMBERS.list({prefix:PUSH_PREFIX,limit:10});
+ await Promise.allSettled(page.keys.map(async entry=>{
+  const saved=await env.MEMBERS.get(entry.name,"json");if(!saved)return;
+  const response=await sendOwnerPush(saved.subscription,keys);
+  if([404,410].includes(response.status))await env.MEMBERS.delete(entry.name);
+ }));
+}
+async function sponsorPushAdmin(req,env){
+ if(req.method==="GET"){const keys=await pushKeys(env),page=await env.MEMBERS.list({prefix:PUSH_PREFIX,limit:10});return json(req,{publicKey:keys?.publicKey||"",devices:page.keys.map(x=>({id:x.name.slice(PUSH_PREFIX.length),label:x.metadata?.label||"Owner device",createdAt:x.metadata?.createdAt||""}))});}
+ if(req.method!=="POST")return json(req,{error:"Not found"},404);
+ const data=await sponsorJSON(req,8192);
+ if(data.action==="init"){const keys=await pushKeys(env,true);return json(req,{publicKey:keys.publicKey})}
+ if(data.action==="subscribe"){
+  const keys=await pushKeys(env);if(!keys||data.publicKey!==keys.publicKey)return json(req,{error:"Initialize notification setup first"},409);
+  const subscription=validatePush(data.subscription),id=await pushId(subscription),label=sponsorText(data.label??"Owner device",60)||"Owner device";
+  const page=await env.MEMBERS.list({prefix:PUSH_PREFIX,limit:10});if(page.keys.length>=10&&!page.keys.some(x=>x.name===PUSH_PREFIX+id))return json(req,{error:"Owner device limit reached"},409);
+  const record={subscription,label,createdAt:new Date().toISOString()};await env.MEMBERS.put(PUSH_PREFIX+id,JSON.stringify(record),{metadata:{label,createdAt:record.createdAt}});return json(req,{id,ok:true});
+ }
+ if(!HASH.test(data.id||""))return json(req,{error:"Invalid owner device"},400);
+ const key=PUSH_PREFIX+data.id;
+ if(data.action==="disable"){await env.MEMBERS.delete(key);return json(req,{ok:true})}
+ if(data.action==="test"){
+  const saved=await env.MEMBERS.get(key,"json"),keys=await pushKeys(env);if(!saved||!keys)return json(req,{error:"Enable this device first"},404);
+  const response=await sendOwnerPush(saved.subscription,keys,true);if([404,410].includes(response.status))await env.MEMBERS.delete(key);
+  if(!response.ok)return json(req,{error:"Push provider did not accept the test ("+response.status+"). Enable again if expired."},502);
+  return json(req,{ok:true});
+ }
+ return json(req,{error:"Invalid action"},400);
+}
+
+export default {async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   if(req.method==="OPTIONS"){
     if(req.headers.get("Origin")!==SITE)return new Response(null,{status:403});
@@ -112,6 +263,8 @@ export default {async fetch(req,env){
   }
   if(!env.MEMBERS)return json(req,{error:"Member storage not configured"},503);
   try{
+    if(req.method==="GET"&&p==="/api/sponsorship/qr")return await paymentQr(req,env,SPONSOR_QR);
+    if(req.method==="POST"&&p==="/api/sponsorship/submit")return await sponsorSubmit(req,env,ctx);
     if(req.method==="GET"&&p==="/api/payment-qr")return paymentQr(req,env);
     if(req.method==="GET"&&p==="/api/about")return json(req,audienceView(await aboutState(env),false));
     if(req.method==="GET"&&p==="/api/about/member"){
@@ -129,6 +282,14 @@ export default {async fetch(req,env){
     // configured in this Worker authorizes reads of hidden members or writes.
     const origin=req.headers.get("Origin");if(origin&&origin!==SITE)return json(req,{error:"Origin not allowed"},403);
     if(!(await owner(req,env)))return json(req,{error:"Owner authorization required"},401);
+    if(p==="/api/admin/sponsorship/push")return await sponsorPushAdmin(req,env);
+    if(p==="/api/admin/sponsorship/qr"){
+      if(req.method==="GET")return await paymentQr(req,env,SPONSOR_QR);
+      if(req.method==="PUT")return await savePaymentQr(req,env,SPONSOR_QR);
+      if(req.method==="POST"){await env.MEMBERS.delete(SPONSOR_QR);return json(req,{ok:true})}
+    }
+    if(p==="/api/admin/sponsorship"&&req.method==="GET")return await sponsorList(req,env);
+    if(p.startsWith("/api/admin/sponsorship/record/"))return await sponsorRecord(req,env,p.slice("/api/admin/sponsorship/record/".length));
     if(p==="/api/admin/payment-qr"){
       if(req.method==="GET")return paymentQr(req,env);
       if(req.method==="PUT")return savePaymentQr(req,env);
