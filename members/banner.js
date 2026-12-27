@@ -1,5 +1,5 @@
 import { API } from "./config.js";
-const css = new URL("./banner.css", import.meta.url).href;
+const css = new URL("./banner.css?v=snowzoom1", import.meta.url).href;
 const stage = new URL("./stage.webp", import.meta.url).href;
 const safePhoto = (value) => typeof value === "string" && (/^data:image\/(webp|png|jpeg);base64,[\w+/=]+$/.test(value) || (API && value.startsWith(API + "/api/portrait/")));
 const flag = code => /^[A-Z]{2}$/.test(code || "") ? String.fromCodePoint(...[...code].map(c=>127397+c.charCodeAt(0))) : "";
@@ -12,7 +12,7 @@ const iconMarkup = [
 export class RockOfficialMembers extends HTMLElement {
   constructor(){
     super(); this.attachShadow({mode:"open"});
-    this.items=[];this.index=0;this.timer=null;this.playing=true;this.visible=true;this.speed=5;this.rotation=20;
+    this.items=[];this.index=0;this.timer=null;this.playing=true;this.visible=true;this.speed=5;this.rotation=20;this.zoomed=false;
   }
   connectedCallback(){
     if(this.rootReady)return;
@@ -21,6 +21,7 @@ export class RockOfficialMembers extends HTMLElement {
       <section class="wrap" aria-label="ROCK ESPORTS official members" hidden>
         <div class="scene" role="region" aria-label="Official members carousel">
           <img class="stage" src="${stage}" alt="" width="1672" height="941" decoding="async">
+          <div class="mountain-snow" aria-hidden="true"><span class="snow-layer snow-far"></span><span class="snow-layer snow-mid"></span><span class="snow-layer snow-near"></span></div>
           <span class="led led-ring" aria-hidden="true"></span><span class="led-orbit led-orbit-blue" aria-hidden="true"></span><span class="led-orbit led-orbit-white" aria-hidden="true"></span><span class="led led-panel" aria-hidden="true"></span>
           <span class="led led-platform" aria-hidden="true"></span><span class="led-scan" aria-hidden="true"></span>
           <div class="dynamic portrait-area"><span class="portrait-fallback" aria-hidden="true">♟</span><img class="portrait" alt="" hidden></div>
@@ -29,16 +30,30 @@ export class RockOfficialMembers extends HTMLElement {
           <div class="dynamic role-base metallic"><span class="base-role"></span></div>
           <dl class="dynamic fields">${["PUBG","UID","JOINED","LOCATION"].map((label,i)=>`<div class="detail"><dt>${iconMarkup[i]}<span>${label}</span></dt><dd class="detail-${i}"></dd></div>`).join("")}</dl>
           <div class="base-clip" aria-hidden="true"><div class="base-perspective"><div class="base-spin">${Array.from({length:6},(_,i)=>`<span class="base-text" style="--angle:${i*60}deg">ROCK ESPORTS</span>`).join("")}</div></div></div>
+          <button type="button" class="zoom-trigger" aria-label="Enlarge current member banner" title="Click to enlarge member banner" hidden></button>
           <div class="controls"><button type="button" class="pause" aria-label="Pause member slideshow">Ⅱ</button><div class="dots" role="group" aria-label="Choose member"></div><span class="counter"></span></div>
           <span class="demo-label" hidden>DESIGN PREVIEW · ILLUSTRATIVE PORTRAIT</span>
         </div>
         <div class="mobile-details" aria-hidden="true"><strong class="mobile-name"></strong><span class="mobile-role"></span><div class="mobile-grid"></div></div>
-      </section>`;
+      </section>
+      <dialog class="zoom-dialog" aria-label="Enlarged member banner">
+        <div class="zoom-toolbar"><button type="button" class="zoom-close" aria-label="Close enlarged member banner" autofocus>×</button></div>
+        <div class="zoom-content"></div>
+      </dialog>`;
     this.wrap=this.shadowRoot.querySelector(".wrap");this.scene=this.shadowRoot.querySelector(".scene");
     this.$=s=>this.shadowRoot.querySelector(s);
     this.$(".pause").onclick=()=>{this.playing=!this.playing;this.updatePause();this.schedule()};
-    this.scene.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();this.go(e.key==="ArrowLeft"?-1:1)}});
-    this.observer=new IntersectionObserver(([e])=>{this.visible=e.isIntersecting;this.schedule()},{threshold:.05});
+    this.dialog=this.$(".zoom-dialog");
+    this.zoomTrigger=this.$(".zoom-trigger");
+    this.mobileDetails=this.$(".mobile-details");
+    this.zoomTrigger.hidden=this.hasAttribute("manual")||typeof this.dialog.showModal!=="function";
+    this.zoomTrigger.onclick=()=>this.openZoom();
+    this.$(".zoom-close").onclick=()=>this.closeZoom();
+    this.dialog.addEventListener("cancel",e=>{e.preventDefault();this.closeZoom()});
+    this.dialog.addEventListener("close",()=>{if(!this.dialog.open)this.restoreZoom()});
+    this.dialog.addEventListener("click",e=>{if(e.target===this.dialog)this.closeZoom()});
+    this.scene.addEventListener("keydown",e=>{if(!this.zoomed&&(e.key==="ArrowLeft"||e.key==="ArrowRight")){e.preventDefault();this.go(e.key==="ArrowLeft"?-1:1)}});
+    this.observer=new IntersectionObserver(([e])=>{this.visible=e.isIntersecting;this.scene.classList.toggle("offscreen",!this.visible&&!this.zoomed);this.schedule()},{threshold:.05});
     this.observer.observe(this.scene);
     this.fitRole=()=>this.fitLabels();
     if(typeof ResizeObserver==="function"){this.roleObserver=new ResizeObserver(this.fitRole);this.roleObserver.observe(this.$(".role-base"));}
@@ -49,7 +64,40 @@ export class RockOfficialMembers extends HTMLElement {
     this.motion=matchMedia("(prefers-reduced-motion: reduce)");this.playing=!this.motion.matches;
     this.updatePause();if(this.pending){this.setRoster(this.pending);this.pending=null;} else if(API && !this.hasAttribute("manual"))this.load();
   }
-  disconnectedCallback(){clearTimeout(this.timer);this.observer?.disconnect();this.roleObserver?.disconnect();document.fonts?.removeEventListener("loadingdone",this.fitRole);document.removeEventListener("visibilitychange",this.visibilityChanged);}
+  disconnectedCallback(){if(this.zoomed)this.closeZoom(false);clearTimeout(this.timer);this.observer?.disconnect();this.roleObserver?.disconnect();document.fonts?.removeEventListener("loadingdone",this.fitRole);document.removeEventListener("visibilitychange",this.visibilityChanged);}
+  openZoom(){
+    if(this.zoomed||!this.items.length||this.zoomTrigger.hidden)return;
+    this.zoomed=true;
+    this.schedule();
+    // Keep the original page space and move the live scene, not a second roster/photo.
+    this.wrap.style.minHeight=this.wrap.getBoundingClientRect().height+"px";
+    this.zoomTrigger.hidden=true;
+    this.$(".controls").inert=true;
+    this.mobileDetails.removeAttribute("aria-hidden");
+    this.$(".zoom-content").append(this.scene,this.mobileDetails);
+    this.scene.classList.remove("offscreen");
+    try{this.dialog.showModal();}catch{this.restoreZoom();return;}
+    this.$(".zoom-close").focus({preventScroll:true});
+    this.fitLabels();
+  }
+  closeZoom(restoreFocus=true){
+    if(!this.zoomed)return;
+    if(this.dialog.open)this.dialog.close();
+    this.restoreZoom(restoreFocus);
+  }
+  restoreZoom(restoreFocus=true){
+    if(!this.zoomed)return;
+    this.wrap.append(this.scene,this.mobileDetails);
+    this.wrap.style.minHeight="";
+    this.mobileDetails.setAttribute("aria-hidden","true");
+    this.$(".controls").inert=false;
+    this.zoomTrigger.hidden=false;
+    this.zoomed=false;
+    this.scene.classList.toggle("offscreen",!this.visible);
+    this.fitLabels();
+    this.schedule();
+    if(restoreFocus&&this.isConnected)this.zoomTrigger.focus({preventScroll:true});
+  }
   async load(){
     try{
       const r=await fetch(API+"/api/members",{credentials:"omit",cache:"default",signal:AbortSignal.timeout?AbortSignal.timeout(9000):undefined});
@@ -59,6 +107,7 @@ export class RockOfficialMembers extends HTMLElement {
   }
   setRoster(data){
     if(!this.rootReady){this.pending=data;return;}
+    if(this.zoomed)this.closeZoom(false);
     this.items=(Array.isArray(data?.members)?data.members:[]).filter(x=>x && !x.hidden && typeof x.name==="string" && x.name.trim());
     this.index=0;this.speed=Math.min(60,Math.max(2,Number(data?.speed)||5));this.rotation=Math.min(30,Math.max(3,Number(data?.rotation)||20));
     this.scene.style.setProperty("--rotation",this.rotation+"s");this.wrap.hidden=!this.items.length;
@@ -117,7 +166,7 @@ export class RockOfficialMembers extends HTMLElement {
     for(const el of this.shadowRoot.querySelectorAll(".dynamic")){el.classList.remove("arrive");void el.offsetWidth;el.classList.add("arrive")}
     const next=this.items[(this.index+1)%this.items.length];if(next!==m&&API&&next.photo){const preload=new Image();preload.src=API+"/api/portrait/"+next.photo;}
   }
-  go(delta){if(this.items.length){this.index=(this.index+delta+this.items.length)%this.items.length;this.show();this.schedule()}}
-  schedule(){clearTimeout(this.timer);if(this.playing&&this.visible&&!document.hidden&&this.items.length>1)this.timer=setTimeout(()=>this.go(1),this.speed*1000)}
+  go(delta){if(!this.zoomed&&this.items.length){this.index=(this.index+delta+this.items.length)%this.items.length;this.show();this.schedule()}}
+  schedule(){clearTimeout(this.timer);if(!this.zoomed&&this.playing&&this.visible&&!document.hidden&&this.items.length>1)this.timer=setTimeout(()=>this.go(1),this.speed*1000)}
 }
 customElements.define("rock-official-members",RockOfficialMembers);
