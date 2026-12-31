@@ -255,6 +255,39 @@ async function sponsorPushAdmin(req,env){
  return json(req,{error:"Invalid action"},400);
 }
 
+/* Private official record. Never expose the source/baseline or editor state
+   to a member; members receive only the current published document pages. */
+const RECORD_STORE="official-record-form-v1", RECORD_MAX=12*1024*1024;
+const recordState=async env=>await env.MEMBERS.get(RECORD_STORE,"json")||{revision:"0",record:null};
+function recordImage(value,max,required=false){
+ if(!value&&!required)return null;
+ if(typeof value!=="string"||value.length>max||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error("Invalid record image");
+ return value;
+}
+function validateRecordModel(model){
+ if(!model||!Array.isArray(model.officers)||!Array.isArray(model.members)||model.officers.length>80||model.members.length>250||!model.org||!model.cert)throw Error("Invalid record data");
+ const str=(x,n=125)=>{if(typeof x!=="string"||x.length>n)throw Error("Invalid record text");return x};
+ const sign=(s)=>!s?null:/^(off:[0-6]|mem:[0-3]|cert|stamp)$/.test(s)?s:recordImage(s,450000);
+ const row=(x,management)=>{if(!x||!ID.test(x.id)||!(x.reference===null||Number.isInteger(x.reference)&&x.reference>=0&&x.reference<(management?7:5)))throw Error("Invalid record row");const r={id:x.id,reference:x.reference,name:str(x.name),phone:str(x.phone),email:str(x.email),signature:sign(x.signature)};if(management){r.role=str(x.role);r.roleNp=str(x.roleNp)}return r};
+ const officers=model.officers.map(x=>row(x,true)),members=model.members.map(x=>row(x,false));
+ if(new Set([...officers,...members].map(x=>x.id)).size!==officers.length+members.length)throw Error("Duplicate row identifier");
+ const org={};for(const k of ["name","date","address","phone","email"])org[k]=str(model.org[k],k==="address"?200:125);
+ const c=model.cert,cert={declaration:str(c.declaration,500),linked:c.linked===true,name:str(c.name),date:str(c.date),signature:sign(c.signature),stamp:sign(c.stamp),applied:c.applied===true};
+ const history=Array.isArray(model.history)?model.history.slice(0,50).map(h=>({at:str(h.at,60),action:str(h.action,120)})):[];
+ return {officers,members,org,cert,history};
+}
+async function recordWrite(req,env){
+ if(Number(req.headers.get("Content-Length")||0)>RECORD_MAX)return json(req,{error:"Record too large"},413);
+ const reader=req.body?.getReader();if(!reader)return json(req,{error:"Missing record"},400);
+ const dec=new TextDecoder();let raw="",bytes=0;
+ while(true){const {value,done}=await reader.read();if(done)break;bytes+=value.length;if(bytes>RECORD_MAX){await reader.cancel();return json(req,{error:"Record too large"},413)}raw+=dec.decode(value,{stream:true})}raw+=dec.decode();
+ const x=JSON.parse(raw),old=await recordState(env);
+ if(x.revision!==old.revision)return json(req,{error:"Form updated in another session. Reload before publishing."},409);
+ if(!Array.isArray(x.pages)||x.pages.length<1||x.pages.length>32)throw Error("Invalid published pages");
+ const record={source:recordImage(x.source,1000000,true),initial:validateRecordModel(x.initial),data:validateRecordModel(x.data),pages:x.pages.map(p=>recordImage(p,1500000,true))};
+ const next={revision:crypto.randomUUID(),record};await env.MEMBERS.put(RECORD_STORE,JSON.stringify(next));return json(req,{revision:next.revision});
+}
+
 export default {async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   if(req.method==="OPTIONS"){
@@ -267,6 +300,12 @@ export default {async fetch(req,env,ctx){
     if(req.method==="POST"&&p==="/api/sponsorship/submit")return await sponsorSubmit(req,env,ctx);
     if(req.method==="GET"&&p==="/api/payment-qr")return paymentQr(req,env);
     if(req.method==="GET"&&p==="/api/about")return json(req,audienceView(await aboutState(env),false));
+    if(req.method==="GET"&&(p==="/api/record-form/access"||p==="/api/record-form/member")){
+      const origin=req.headers.get("Origin");if(origin&&origin!==SITE)return json(req,{error:"Origin not allowed"},403);
+      if(!(await approvedDevice(req,env)))return json(req,{error:"This device is not approved"},401);
+      if(p.endsWith("/access"))return json(req,{approved:true});
+      const current=await recordState(env);return json(req,{revision:current.revision,pages:current.record?.pages||[]});
+    }
     if(req.method==="GET"&&p==="/api/about/member"){
       const origin=req.headers.get("Origin");if(origin&&origin!==SITE)return json(req,{error:"Origin not allowed"},403);
       if(!(await approvedDevice(req,env)))return json(req,{error:"This device is not approved"},401);
@@ -282,6 +321,11 @@ export default {async fetch(req,env,ctx){
     // configured in this Worker authorizes reads of hidden members or writes.
     const origin=req.headers.get("Origin");if(origin&&origin!==SITE)return json(req,{error:"Origin not allowed"},403);
     if(!(await owner(req,env)))return json(req,{error:"Owner authorization required"},401);
+    if(p==="/api/admin/record-form"){
+      if(req.method==="GET")return json(req,await recordState(env));
+      if(req.method==="PUT")return await recordWrite(req,env);
+    }
+
     if(p==="/api/admin/sponsorship/push")return await sponsorPushAdmin(req,env);
     if(p==="/api/admin/sponsorship/qr"){
       if(req.method==="GET")return await paymentQr(req,env,SPONSOR_QR);
