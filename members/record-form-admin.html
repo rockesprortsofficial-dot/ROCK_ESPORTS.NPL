@@ -162,14 +162,26 @@ async function footer(ctx,y){copyRef(ctx,1456,299,y);if(data.cert.declaration!==
 function makeCanvas(height=H){const c=document.createElement('canvas');c.width=W;c.height=height;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,W,height);return [c,ctx]}
 function fitA4(content){if(content.height===H)return content;let [c,ctx]=makeCanvas();let scale=Math.min(1,H/content.height);ctx.drawImage(content,(W-content.width*scale)/2,0,content.width*scale,content.height*scale);return c}
 async function buildPages(){await document.fonts.ready;let snapshot=data;let height=321+snapshot.officers.reduce((n,o)=>n+offHeight(o),0)+246+87+snapshot.members.reduce((n,m)=>n+memberHeight(m),0)+299;
- // Short additions keep the same design and fit on A4 with only a small scale adjustment.
- if(height<=1885){let [c,ctx]=makeCanvas(height);copyRef(ctx,0,321,0);let y=321;for(let [i,o] of snapshot.officers.entries()){await rowDraw(ctx,y,o,i,'officers');y+=offHeight(o)}orgDraw(ctx,y);y+=246;memberHead(ctx,y);y+=87;for(let [i,m] of snapshot.members.entries()){await rowDraw(ctx,y,m,i,'members');y+=memberHeight(m)}await footer(ctx,y);return [fitA4(c)]}
- // Multipage: keep individual rows intact; repeat the official header and table headers.
- let pages=[],c,ctx,y;const limit=1885;function start(type){[c,ctx]=makeCanvas(limit);copyRef(ctx,0,201,0);if(type==='officers'){copyRef(ctx,201,120,201);y=321}else if(type==='members'){memberHead(ctx,201);y=288}else y=201}
- function end(){let [out,ct]=makeCanvas(Math.max(H,y));ct.drawImage(c,0,0,W,out.height,0,0,W,out.height);pages.push(fitA4(out))}start('officers');for(let [i,o] of snapshot.officers.entries()){let h=offHeight(o);if(y+h>limit-16){end();start('officers')}await rowDraw(ctx,y,o,i,'officers');y+=h}
- if(y+246+87+36>limit-16){end();start('none')}orgDraw(ctx,y);y+=246;memberHead(ctx,y);y+=87;
- for(let [i,m] of snapshot.members.entries()){let h=memberHeight(m);if(y+h>limit-16){end();start('members')}await rowDraw(ctx,y,m,i,'members');y+=h}
- if(y+299>limit){end();start('none')}await footer(ctx,y);y+=299;end();return pages
+ // Keep a reasonably sized complete form together on one A4 page (at least 80% scale).
+ // Only presentation changes: every original row, member signature, footer and stamp remain intact.
+ const singlePageLimit=Math.floor(H/.80);
+ if(height<=singlePageLimit){let [c,ctx]=makeCanvas(height);copyRef(ctx,0,321,0);let y=321;for(let [i,o] of snapshot.officers.entries()){await rowDraw(ctx,y,o,i,'officers');y+=offHeight(o)}orgDraw(ctx,y);y+=246;memberHead(ctx,y);y+=87;for(let [i,m] of snapshot.members.entries()){await rowDraw(ctx,y,m,i,'members');y+=memberHeight(m)}await footer(ctx,y);return [fitA4(c)]}
+ // Larger records are paginated without separating the declaration from the final member rows.
+ let pages=[],c,ctx,y;const limit=1885,usable=limit-16,footerH=299;
+ function start(type){[c,ctx]=makeCanvas(limit);copyRef(ctx,0,201,0);if(type==='officers'){copyRef(ctx,201,120,201);y=321}else if(type==='members'){memberHead(ctx,201);y=288}else y=201}
+ function end(){let [out,ct]=makeCanvas(Math.max(H,y));ct.drawImage(c,0,0,W,out.height,0,0,W,out.height);pages.push(fitA4(out))}
+ start('officers');for(let [i,o] of snapshot.officers.entries()){let h=offHeight(o);if(y+h>usable){end();start('officers')}await rowDraw(ctx,y,o,i,'officers');y+=h}
+ const members=snapshot.members,keep=Math.min(3,members.length),groupStart=members.length-keep,lastRowsH=members.slice(groupStart).reduce((n,m)=>n+memberHeight(m),0);
+ const orgMinimum=246+87+(members.length<=keep?lastRowsH+footerH:memberHeight(members[0]));
+ if(y+orgMinimum>usable){end();start('none')}
+ orgDraw(ctx,y);y+=246;memberHead(ctx,y);y+=87;
+ for(let [i,m] of members.entries()){const h=memberHeight(m);
+  // Treat the last three member rows and declaration as one block, including on a continuation page.
+  const need=i===groupStart?lastRowsH+footerH:h;
+  if(y+need>usable){end();start('members')}
+  await rowDraw(ctx,y,m,i,'members');y+=h
+ }
+ await footer(ctx,y);y+=footerH;end();return pages
 }
 async function render(){if(!unlocked)return;const gen=++renderGeneration;const canvases=await buildPages();if(gen!==renderGeneration||!unlocked)return canvases;renderedCanvases=canvases;let pages=$('#pages');pages.replaceChildren(...canvases.map((c,i)=>{c.className='page';c.setAttribute('role','img');c.setAttribute('aria-label','Official record form page '+(i+1));return c}));$('#pageInfo').textContent='· '+canvases.length+' A4 page'+(canvases.length===1?'':'s');$('#memberInfo').textContent='Management: '+data.officers.length+' · Members: '+data.members.length;$('#pdfBtn').disabled=false;$('#printBtn').disabled=false;return canvases}
 function scheduleRender(){clearTimeout(renderTimer);renderTimer=setTimeout(()=>render().catch(error=>toast('Preview error: '+error.message)),100)}
