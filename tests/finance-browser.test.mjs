@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import {createRequire} from 'node:module';
+import {blank,syncRoster,change,today} from '../members/finance/ledger.mjs';
+const require=createRequire(import.meta.url),{chromium}=require('playwright');
+const source=resolve(new URL('../',import.meta.url).pathname);
+const server=createServer(async(req,res)=>{try{const path=resolve(source,'.'+new URL(req.url,'http://localhost').pathname);if(!path.startsWith(source+'/'))throw Error();const c=await readFile(path);res.setHeader('Content-Type',({'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.png':'image/png'})[extname(path)]||'application/octet-stream');res.end(c)}catch{res.statusCode=404;res.end()}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const url='http://127.0.0.1:'+server.address().port+'/members/finance/';
+const s=blank(),month=today().slice(0,7);
+const rows=Array.from({length:21},(_,i)=>({id:'sample-'+i,name:'नमुना सदस्य '+(i+1),role:i<8?'पदाधिकारी':'Member'}));
+syncRoster(s,rows,'demo-1');
+for(const m of rows)change(s,'treasurer',{type:'rate',memberId:m.id,month,rate:100000});
+change(s,'treasurer',{type:'payment',id:'testpay-0',memberId:rows[0].id,month,date:today(),amount:100000,status:'verified',sourceId:'',reference:'TEST-001'});
+syncRoster(s,[...rows.slice(1),{id:'new-sample',name:'नयाँ नमुना सदस्य',role:'Member'}],'demo-2');
+change(s,'treasurer',{type:'rate',memberId:'new-sample',month,rate:25000});
+let rev=1,approved=true;
+const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
+const context=await browser.newContext({viewport:{width:1280,height:900}});
+const errors=[];context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
+await context.route('https://rock-official-members.rockesprorts-official.workers.dev/api/finance/**',async route=>{
+ const req=route.request(),p=new URL(req.url()).pathname.split('/').at(-1);
+ let status=200,result;const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,OPTIONS'};
+ if(req.method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
+ if(p==='draft')result={rev,state:s,actor:'treasurer'};
+ else if(p==='action'){try{const b=req.postDataJSON();if(b.rev!==rev)throw Error('Conflict');change(s,'treasurer',b.action);rev++;result={rev,state:s,actor:'treasurer'}}catch(e){status=400;result={error:e.message}}}
+ else if(p==='member'){if(!approved){status=401;result={error:'This device is not approved'}}else result={report:s.published}}
+ else if(p==='levy')result={rows:[{id:'123456789012345',name:rows[1].name,amount:100000,month,date:today(),receivedAt:today(),receiptCount:0,reference:'TEST-002'}],nextOffset:null};
+ else result={approved:true};
+ return route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(result)});
+});
+try{
+ const page=await context.newPage();
+ await page.goto(url+'control.html');
+ await page.locator('#key').fill('TEST_ONLY_not_a_production_key_1234567');
+ await page.getByRole('button',{name:'LOGIN',exact:true}).click();
+ await page.getByText('MEMBER RECORD — आधिकारिक सूची').waitFor();
+ assert.equal(await page.locator('body').evaluate(e=>e.scrollWidth<=innerWidth),true);
+ await page.screenshot({path:'/tmp/rock-finance-control.png',fullPage:true});
+ await page.getByRole('button',{name:'MEMBER OUT RECORD',exact:true}).click();
+ await page.getByText('नमुना सदस्य 1 ·',{exact:false}).waitFor();
+ await page.getByRole('button',{name:'LEVY VERIFICATION',exact:true}).click();
+ await page.getByRole('button',{name:'Review & verify'}).click();
+ await page.locator('[name=status]').selectOption('verified');
+ await page.locator('[name=checked]').check();
+ await page.getByRole('button',{name:'SAVE',exact:true}).click();
+ await page.getByText('Saved successfully',{exact:false}).waitFor();
+ assert.equal(s.payments.find(p=>p.sourceId==='123456789012345').status,'verified');
+ assert.equal(s.published,null);
+ await page.getByRole('button',{name:'PUBLISH FINANCIAL REPORT'}).click();
+ await page.locator('[name=confirm]').check();
+ await page.getByRole('button',{name:'SAVE',exact:true}).click();
+ await page.getByText('Published successfully',{exact:false}).waitFor();
+ const member=await context.newPage();await member.addInitScript(()=>localStorage.setItem('rockRulesDeviceCredentialV1','a'.repeat(64)));
+ await member.goto(url+'transparency.html');
+ await member.getByRole('heading',{name:'MEMBER OUT – FINANCIAL RECORD · All recorded periods'}).waitFor();
+ assert(await member.getByText('Former member contributions are already included in total income.',{exact:false}).isVisible());
+ await member.setViewportSize({width:390,height:844});
+ assert.equal(await member.locator('body').evaluate(e=>e.scrollWidth<=innerWidth),true);
+ await member.screenshot({path:'/tmp/rock-finance-member.png',fullPage:true});
+ approved=false;await member.getByRole('button',{name:'Refresh'}).click();await member.getByText('This device is not approved').waitFor();
+ assert.equal(await member.locator('#app').innerText(),'');
+ assert.deepEqual(errors,[]);
+ console.log('PASS desktop control, 21 official names, Member Out, Jotform review/tick, publish gate, mobile transparency, device denial, no viewport overflow or JS errors.');
+}finally{await browser.close();server.close()}

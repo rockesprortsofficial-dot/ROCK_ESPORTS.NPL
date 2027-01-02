@@ -1,3 +1,4 @@
+import {financeRoute,syncPublishedRoster} from './finance/api.mjs';
 /* Dedicated Cloudflare Worker. Bind KV as MEMBERS and a high-entropy
    secret as OWNER_KEY. No dependency on the existing website backend. */
 const SITE="https://rockesprortsofficial-dot.github.io", STORE="members-v1";
@@ -276,7 +277,7 @@ function validateRecordModel(model){
  const history=Array.isArray(model.history)?model.history.slice(0,50).map(h=>({at:str(h.at,60),action:str(h.action,120)})):[];
  return {officers,members,org,cert,history};
 }
-async function recordWrite(req,env){
+async function recordWrite(req,env,ctx){
  if(Number(req.headers.get("Content-Length")||0)>RECORD_MAX)return json(req,{error:"Record too large"},413);
  const reader=req.body?.getReader();if(!reader)return json(req,{error:"Missing record"},400);
  const dec=new TextDecoder();let raw="",bytes=0;
@@ -285,7 +286,10 @@ async function recordWrite(req,env){
  if(x.revision!==old.revision)return json(req,{error:"Form updated in another session. Reload before publishing."},409);
  if(!Array.isArray(x.pages)||x.pages.length<1||x.pages.length>32)throw Error("Invalid published pages");
  const record={source:recordImage(x.source,1000000,true),initial:validateRecordModel(x.initial),data:validateRecordModel(x.data),pages:x.pages.map(p=>recordImage(p,1500000,true))};
- const next={revision:crypto.randomUUID(),record};await env.MEMBERS.put(RECORD_STORE,JSON.stringify(next));return json(req,{revision:next.revision});
+ const next={revision:crypto.randomUUID(),previousRevision:old.revision,publishedAt:new Date().toISOString(),record};await env.MEMBERS.put(RECORD_STORE,JSON.stringify(next));
+ // Finance is opt-in. A finance database issue must never prevent the official form from being published.
+ if(env.FINANCE&&ctx?.waitUntil)ctx.waitUntil((async()=>{await syncPublishedRoster(env,old);await syncPublishedRoster(env,next)})().catch(()=>console.error("Finance roster sync delayed; Owner reconciliation required")));
+ return json(req,{revision:next.revision});
 }
 
 export default {async fetch(req,env,ctx){
@@ -296,6 +300,7 @@ export default {async fetch(req,env,ctx){
   }
   if(!env.MEMBERS)return json(req,{error:"Member storage not configured"},503);
   try{
+    if(p.startsWith("/api/finance/"))return await financeRoute(req,env,{owner,approvedDevice,recordState});
     if(req.method==="GET"&&p==="/api/sponsorship/qr")return await paymentQr(req,env,SPONSOR_QR);
     if(req.method==="POST"&&p==="/api/sponsorship/submit")return await sponsorSubmit(req,env,ctx);
     if(req.method==="GET"&&p==="/api/payment-qr")return paymentQr(req,env);
@@ -323,7 +328,7 @@ export default {async fetch(req,env,ctx){
     if(!(await owner(req,env)))return json(req,{error:"Owner authorization required"},401);
     if(p==="/api/admin/record-form"){
       if(req.method==="GET")return json(req,await recordState(env));
-      if(req.method==="PUT")return await recordWrite(req,env);
+      if(req.method==="PUT")return await recordWrite(req,env,ctx);
     }
 
     if(p==="/api/admin/sponsorship/push")return await sponsorPushAdmin(req,env);

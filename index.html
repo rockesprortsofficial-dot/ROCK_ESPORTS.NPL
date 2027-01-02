@@ -711,18 +711,22 @@ header.top .banner img#siteBanner{width:100%!important;object-fit:cover!importan
 <nav class="nav"><button type="button" class="nav-scroll-btn nav-scroll-left" aria-label="Scroll tabs left" onclick="rockScrollTabs(-1)">‹</button><button type="button" class="nav-scroll-btn nav-scroll-right" aria-label="Scroll tabs right" onclick="rockScrollTabs(1)">›</button><div class="container nav-inner"><button type="button" class="brand-mini" id="rockSiteMenuToggle" aria-expanded="false" aria-controls="rockSiteMenu">ROCK <b>ESPORTS</b> ▾</button><a href="#home">⌂ <span id="navHome"></span></a><a href="#about">● <span id="navAbout"></span></a><a href="#management">♙ <span id="navManagement"></span></a><a href="#members">♟ <span id="navMembers"></span></a><a href="#statements">🏆 <span id="navStatements"></span></a><a href="#contact">✉ <span id="navContact"></span></a><a href="#sponsorship-support">SPONSORSHIP &amp; SUPPORT</a><a href="#tournament">🏆 TOURNAMENT</a><a href="#registration">📝 REGISTRATION</a><a class="rock-group-nav" href="#group-division">⚔ GROUP DIVISION</a><a class="rock-group-nav" href="#tdm-group-division">⚔ TDM GROUPS DIVISION</a><a href="#official-team-roster">OFFICIAL TEAM LINEUP</a><a href="#connect">💬 CONNECT</a><a href="#jersey-preview">👕 JERSEY PREVIEW</a><a href="#meeting">🎥 MEETING</a><a href="#live-draw">🎲 LIVE DRAW</a><a href="#notifications" class="rock-notification-nav">🔔 NOTIFICATIONS <span id="rockNotificationCount" class="rock-notification-count">0</span></a><button id="adminNavButton" class="admin" hidden type="button" onclick="openAdmin()" aria-label="ADMIN / EDIT" title="ADMIN / EDIT">🔐</button></div>
  <div id="rockSiteMenu" hidden aria-label="ROCK ESPORTS links">
   <a class="rock-finance-nav" href="#finance-management">FINANCE MANAGEMENT SYSTEM</a>
+  <a href="./members/finance/control.html">FINANCE LOGIN (NEW)</a>
   <a id="rockOfficialRecordNav" href="./members/record-form-view.html" hidden>ROCK ESPORTS FORM</a>
+  <a id="rockFinanceTransparencyNav" href="./members/finance/transparency.html" hidden>FINANCIAL TRANSPARENCY</a>
   <a href="#levy">LEVY FORM</a>
   <a href="#payment-qr">PAYMENT QR</a>
   <a href="#rock-meeting-room">🔐 ROCK ESPORTS MEETING ROOM</a>
  </div>
 </nav>
 <script type="module" src="./members/record-form-route.js?v=1"></script>
+<script type="module" src="./members/finance/member-route.js?v=1"></script>
 <style>
 .nav:has(> #rockSiteMenu){overflow:visible!important}
 #rockSiteMenu{position:absolute;top:100%;left:clamp(8px,calc((100% - 1200px)/2 + 12px),48px);width:max-content;max-width:calc(100% - 16px);z-index:5;background:#0b2133;border:1px solid #28618b;border-radius:12px;padding:5px;box-shadow:0 10px 24px #0009}
 #rockSiteMenu[hidden]{display:none}
 #rockOfficialRecordNav[hidden]{display:none!important}
+#rockFinanceTransparencyNav[hidden]{display:none!important}
 #rockSiteMenu a{display:block;padding:11px 14px;border-radius:7px;color:#e8f5ff;font-weight:700;font-size:13px;text-decoration:none;overflow-wrap:anywhere}
 #rockSiteMenu a:hover,#rockSiteMenu a:focus-visible{background:#174566;color:#fff}
 </style>
