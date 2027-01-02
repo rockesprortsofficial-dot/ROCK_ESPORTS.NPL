@@ -91,7 +91,7 @@ async function refresh(){
 async function loadMember(){
  app.replaceChildren();report=null;key=deviceKey();
  if(!/^[a-f0-9]{64}$/.test(key)){message('Owner बाट अनुमति प्राप्त डिभाइसमा मात्र हेर्न मिल्छ।',true);return}
- try{const data=await(await request('member')).json();if(key!==deviceKey()||document.hidden)return;report=data.report;message('');renderMember()}catch(e){message(e.message,true)}
+ try{const data=await(await request('member')).json();if(key!==deviceKey()||document.hidden)return;report=data.report;message('');renderMember()}catch(e){if(e.status===503&&e.message==='Financial reports are not live yet'){message('');app.innerHTML='<section class="panel empty">आर्थिक रिपोर्ट सदस्यका लागि अझै उपलब्ध छैन। प्रकाशित भएपछि यहाँ देखिनेछ। / The financial report will appear here when publication is enabled.</section>'}else message(e.message,true)}
 }
 async function save(action){
  if(busy)throw Error('Please wait');busy=true;
