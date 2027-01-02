@@ -24,7 +24,8 @@ await context.route('https://rock-official-members.rockesprorts-official.workers
  const req=route.request(),p=new URL(req.url()).pathname.split('/').at(-1);
  let status=200,result;const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,OPTIONS'};
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
- if(p==='draft')result={rev,state:s,actor:'treasurer'};
+ if(p==='login')result={token:'f_'+'a'.repeat(64)};
+ else if(p==='draft')result={rev,state:s,actor:'treasurer'};
  else if(p==='action'){try{const b=req.postDataJSON();if(b.rev!==rev)throw Error('Conflict');change(s,'treasurer',b.action);rev++;result={rev,state:s,actor:'treasurer'}}catch(e){status=400;result={error:e.message}}}
  else if(p==='member'){if(!approved){status=401;result={error:'This device is not approved'}}else result={report:s.published}}
  else if(p==='levy')result={rows:[{id:'123456789012345',name:rows[1].name,amount:100000,month,date:today(),receivedAt:today(),receiptCount:0,reference:'TEST-002'}],nextOffset:null};
@@ -34,8 +35,10 @@ await context.route('https://rock-official-members.rockesprorts-official.workers
 try{
  const page=await context.newPage();
  await page.goto(url+'control.html');
- await page.locator('#key').fill('TEST_ONLY_not_a_production_key_1234567');
- await page.getByRole('button',{name:'LOGIN',exact:true}).click();
+ await page.locator('#login-form [name=name]').fill('TEST TREASURER');
+ await page.locator('#login-form [name=code]').fill('9876');
+ await page.locator('#login-form [name=password]').fill('TEST_ONLY_not_a_production_key_1234567');
+ await page.getByRole('button',{name:'Sign in with Meeting Room ID',exact:true}).click();
  await page.getByText('MEMBER RECORD — आधिकारिक सूची').waitFor();
  assert.equal(await page.locator('body').evaluate(e=>e.scrollWidth<=innerWidth),true);
  await page.screenshot({path:'/tmp/rock-finance-control.png',fullPage:true});

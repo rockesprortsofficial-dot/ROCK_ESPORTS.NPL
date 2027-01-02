@@ -37,10 +37,10 @@ function renderControl(){
  if(tab==='members'){
   const filtered=filter==='ALL'?rows:rows.filter(r=>r.status===filter);
   body+=panel('MEMBER RECORD — आधिकारिक सूची','<div class="notice">ROCK ESPORTS FORM बाट प्रकाशित वास्तविक नाम। सदस्यको नाम यहाँ परिवर्तन गर्न मिल्दैन।</div><div class="toolbar">'+monthPicker()+'<label>स्थिति / Filter<select id="filter">'+['ALL','PAID','UNPAID','PENDING','PARTIAL PAID','REJECTED','RATE REQUIRED'].map(s=>'<option'+(filter===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label></div>'+monthlyCounts(rows)+memberTable(filtered,true));
-  if(actor==='owner')body+=panel('Owner migration tools','<div class="notice alert">पुरानो आर्थिक हिसाब पूर्ण रूपमा सुरक्षित र जाँच नगरेसम्म वास्तविक रिपोर्ट Publish नगर्नुहोस्।</div>'+btn('Set verified opening balance','opening')+' '+btn('Private ledger backup (JSON)','backup')+table(['सदस्य','Start date','Historical correction'],state.members.map(m=>[esc(m.name),esc(m.periods[0].start),btn('Correct start date','membership-start','data-id="'+esc(m.id)+'"')])));
+  if(actor==='owner')body+=panel('Owner migration tools','<div class="notice alert">पुरानो आर्थिक हिसाब पूर्ण रूपमा सुरक्षित र जाँच नगरेसम्म वास्तविक रिपोर्ट Publish नगर्नुहोस्।</div>'+btn('Set existing Treasurer login','treasurer-setup')+' '+btn('Set verified opening balance','opening')+' '+btn('Private ledger backup (JSON)','backup')+table(['सदस्य','Start date','Historical correction'],state.members.map(m=>[esc(m.name),esc(m.periods[0].start),btn('Correct start date','membership-start','data-id="'+esc(m.id)+'"')])));
  }
  if(tab==='levy'){
-  body+=panel('LEVY FORM — Payment verification','<div class="toolbar"><p class="muted">Jotform submission मात्र प्रमाण होइन। बैंकमा रकम र transaction reference जाँच गर्नुहोस्।</p>'+btn('Refresh LEVY FORM','levy-refresh')+btn('Manual historical payment','add-payment')+'</div>'+(levyLoaded?table(['फारमको नाम','रकम','महिना','बुझाएको मिति','रसिद','Check'],levyRows.map(r=>{const existing=state.payments.find(p=>p.sourceId===r.id);return [esc(r.name),esc(fmt(r.amount)),esc(r.month||'—'),esc(r.receivedAt),r.receiptCount?btn('View proof ('+r.receiptCount+')','jf-receipt','data-id="'+esc(r.id)+'"'):'No receipt',btn(existing?'Edit '+existing.status:'Review & verify','review','data-id="'+esc(r.id)+'"')]})):'<div class="empty">Loading official LEVY FORM…</div>')+'<div class="pagination">'+btn('Previous','levy-prev',offset===0?'disabled':'')+btn('Next','levy-next',nextOffset===null?'disabled':'')+'</div>');
+  body+=panel('LEVY FORM — Payment verification','<div class="toolbar"><p class="muted">पुरानै LEVY VIEW बाट आएको विवरण। बैंकमा रकम र transaction reference जाँच गर्नुहोस्। व्यक्तिगत Jotform रसिद मूल सुरक्षित खातामा मात्र हेर्न मिल्छ।</p>'+btn('Refresh LEVY FORM','levy-refresh')+'<a class="button outline" href="../../#finance-management" target="_blank" rel="noopener noreferrer">Existing LEVY VIEW</a>'+btn('Manual historical payment','add-payment')+'</div>'+(levyLoaded?table(['फारमको नाम','रकम','महिना','बुझाएको मिति','रसिद','Check'],levyRows.map(r=>{const existing=state.payments.find(p=>p.sourceId===r.id);return [esc(r.name),esc(fmt(r.amount)),esc(r.month||'—'),esc(r.receivedAt),r.receiptCount?btn('View proof ('+r.receiptCount+')','jf-receipt','data-id="'+esc(r.id)+'"'):'No receipt',btn(existing?'Edit '+existing.status:'Review & verify','review','data-id="'+esc(r.id)+'"')]})):'<div class="empty">Loading official LEVY FORM…</div>')+'<div class="pagination">'+btn('Previous','levy-prev',offset===0?'disabled':'')+btn('Next','levy-next',nextOffset===null?'disabled':'')+'</div>');
   body+=panel('Recorded levy transactions',table(['सदस्य','महिना','रकम','मिति','स्थिति','Edit'],state.payments.map(p=>[esc(state.members.find(m=>m.id===p.memberId)?.name),esc(p.month),esc(fmt(p.amount)),esc(p.date),badge(p.status==='verified'?'PAID':p.status.toUpperCase()),btn('Edit','payment','data-id="'+esc(p.id)+'"')])));
  }
  if(tab==='income'||tab==='expense'){
@@ -94,7 +94,7 @@ async function save(action){
  try{const data=await(await request('action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev,action})})).json();rev=data.rev;state=data.state;actor=data.actor;renderControl();message('Saved successfully · सुरक्षित भयो।')}finally{busy=false}
 }
 async function loadLevy(o=0){
- try{const data=await(await request('levy?offset='+o)).json();levyRows=data.rows;offset=o;nextOffset=data.nextOffset;levyLoaded=true;message('Live LEVY FORM · '+levyRows.length+' submissions');}catch(e){levyRows=[];levyLoaded=true;message(e.message,true)}if(tab==='levy')renderControl();
+ try{const data=await(await request('levy?offset='+o)).json();levyRows=data.rows;offset=o;nextOffset=data.nextOffset;levyLoaded=true;message('Existing LEVY VIEW · '+levyRows.length+' submissions');}catch(e){levyRows=[];levyLoaded=true;message(e.message,true)}if(tab==='levy')renderControl();
 }
 function openForm(title,html,submit){
  dialog.innerHTML='<div class="toolbar"><h2 style="margin:0">'+esc(title)+'</h2><button type="button" class="outline" id="close-editor">Close</button></div><form id="editor-form"><div class="fields">'+html+'</div><p id="editor-status" role="status" class="error"></p><button type="submit" class="publish" style="width:100%">SAVE</button></form>';
@@ -158,10 +158,11 @@ app.addEventListener('click',async e=>{
   if(a==='entry')return entry(id);
   if(a==='edit-entry'){const p=state.entries.find(e=>e.id===id);return entry(p.direction,p)}
   if(a==='levy-refresh')return await loadLevy(0);
-  if(a==='levy-prev')return await loadLevy(Math.max(0,offset-50));
+  if(a==='levy-prev')return await loadLevy(Math.max(0,offset-100));
   if(a==='levy-next'&&nextOffset!==null)return await loadLevy(nextOffset);
   if(a==='receipt')return await viewProof('receipt?id='+encodeURIComponent(id));
   if(a==='jf-receipt'){const row=levyRows.find(r=>r.id===id);if(row.receiptCount>1){openForm('Choose payment receipt',sel('Receipt','index',Array.from({length:row.receiptCount},(_,i)=>opt(i,'Receipt '+(i+1),i===0))),async f=>{dialog.close();setTimeout(()=>viewProof('levy-receipt?id='+encodeURIComponent(id)+'&index='+f.get('index')).catch(e=>message(e.message,true)),0)});return}return await viewProof('levy-receipt?id='+encodeURIComponent(id))}
+  if(a==='treasurer-setup')return openForm('Connect existing Treasurer Meeting Room Login','<div class="notice wide">Owner: use the already assigned name, four-digit ID and password, without sharing them in chat. This only configures Finance Login; it does not change Meeting Room or any other member login.</div>'+fld('Meeting Room Name','name','text','','required maxlength="125"')+fld('Meeting Room ID','code','text','','required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"')+fld('Meeting Room Password','password','password','','required maxlength="256"'),async f=>{await request('treasurer-setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:f.get('name'),code:f.get('code'),password:f.get('password')})});message('Existing Treasurer login safely connected; previous Finance sessions revoked.')});
   if(a==='opening')return openForm('Verified opening balance',fld('Date','date','date',state.openingDate||today(),'required')+fld('Amount NPR','amount','number',num(state.opening),'required min="0" step="0.01"'),f=>save({type:'opening',date:f.get('date'),amount:amount(f.get('amount'))}));
   if(a==='membership-start'){const m=state.members.find(m=>m.id===id);return openForm('Historical start — '+m.name,fld('Verified start date','date','date',m.periods[0].start,'required'),f=>save({type:'membership-start',memberId:id,date:f.get('date')}))}
   if(a==='backup')return download(JSON.stringify(state,null,2),'application/json','ROCK_finance_PRIVATE_backup.json');
@@ -173,8 +174,16 @@ app.addEventListener('click',async e=>{
  }catch(err){message(err.message,true)}
 });
 if(mode==='control'){
- $('login-form').addEventListener('submit',async e=>{e.preventDefault();key=$('key').value.trim();$('key').value='';message('Signing in…');try{await refresh();$('login').hidden=true;app.hidden=false;$('logout').hidden=false;message('Secure Finance Login · '+actor)}catch(err){key='';state=null;message(err.message,true)}});
- $('logout').onclick=()=>{key='';state=null;levyRows=[];levyLoaded=false;app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true;message('Logged out')};
+ async function signedIn(){await refresh();$('login').hidden=true;app.hidden=false;$('logout').hidden=false;message('Secure Finance Login · '+actor)}
+ $('login-form').addEventListener('submit',async e=>{
+  e.preventDefault();const f=new FormData(e.target),button=e.target.querySelector('button');button.disabled=true;message('Signing in…');
+  try{
+   const r=await fetch(API+'/api/finance/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:f.get('name'),code:f.get('code'),password:f.get('password')}),cache:'no-store',credentials:'omit',redirect:'error'});
+   const data=await r.json();if(!r.ok||!/^f_[a-f0-9]{64}$/.test(data.token||''))throw Error(data.error||'Login not accepted');key=data.token;await signedIn();
+  }catch(err){key='';state=null;message(err.message,true)}finally{e.target.elements.password.value='';button.disabled=false}
+ });
+ $('owner-login-form').addEventListener('submit',async e=>{e.preventDefault();key=e.target.elements.key.value.trim();e.target.elements.key.value='';message('Signing in…');try{await signedIn()}catch(err){key='';state=null;message(err.message,true)}});
+ $('logout').onclick=async()=>{try{if(key)await request('logout',{method:'POST'})}catch{}finally{key='';state=null;levyRows=[];levyLoaded=false;app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true;message('Logged out')}};
  window.addEventListener('pagehide',()=>{key='';state=null;app.replaceChildren()});
 }else{
  $('reload').onclick=loadMember;window.addEventListener('storage',e=>{if(['rockRulesDeviceCredentialV1','rockAppPrivateWanted','rockAppUnlinkPending'].includes(e.key))loadMember()});

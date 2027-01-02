@@ -42,38 +42,73 @@ async function synced(env,recordState){
  await syncPublishedRoster(env,record);
  return read(env.FINANCE);
 }
-async function secretMatch(offered,secret){
- if(typeof secret!=='string'||secret.length<32||!offered||offered.length>512)return false;
- const enc=new TextEncoder(),dig=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)));
- const [a,b]=await Promise.all([dig(offered),dig(secret)]);let q=0;for(let i=0;i<32;i++)q|=a[i]^b[i];return q===0;
+const hex=bytes=>Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+const hash=async value=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)));
+function equal(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
+async function proof(env,fields){
+ const pepper=env.FINANCE_LOGIN_PEPPER;
+ if(typeof pepper!=='string'||pepper.length<32)throw statusError('Owner must configure Finance login securely',503);
+ const enc=new TextEncoder(),h=await crypto.subtle.importKey('raw',enc.encode(pepper),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return hex(await crypto.subtle.sign('HMAC',h,enc.encode(JSON.stringify(fields))));
 }
-function jfConfig(env){
- if(!env.JOTFORM_READ_KEY||!/^\d{10,25}$/.test(env.JOTFORM_FORM_ID||''))throw statusError('Official LEVY FORM connection is not configured',503);
- let fields;try{fields=JSON.parse(env.JOTFORM_FIELDS||'{}')}catch{throw statusError('LEVY field mapping is invalid',503)}
- if(!['name','amount','month','receipt'].every(k=>/^\d+$/.test(fields[k]||'')))throw statusError('Confirm official LEVY FORM field mapping first',503);
- const base=env.JOTFORM_REGION==='EU'?'https://eu-api.jotform.com':'https://api.jotform.com';
- return {base,fields};
+function credentials(a){
+ if(!a||typeof a.name!=='string'||!a.name.trim()||a.name.length>125||typeof a.code!=='string'||!/^\d{4}$/.test(a.code)||typeof a.password!=='string'||!a.password||a.password.length>256)throw statusError('Check Meeting Room name, four-digit ID and password',400);
+ return [a.name.trim().normalize('NFC'),a.code,a.password];
 }
-async function jf(env,path){
- const {base}=jfConfig(env);
- const r=await fetch(base+path,{headers:{APIKEY:env.JOTFORM_READ_KEY,Accept:'application/json'},redirect:'error'});
- if(!r.ok)throw statusError('LEVY FORM service unavailable ('+r.status+')',502);
- const j=await r.json();if(Number(j.responseCode)!==200)throw statusError('LEVY FORM service rejected request',502);return j.content;
+async function loginAttempt(env,bucket,max){
+ const now=Date.now(),until=now+20*60*1000;
+ const row=await env.FINANCE.prepare('INSERT INTO finance_login_attempts(bucket,tries,until_ms) VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET tries=CASE WHEN until_ms<=? THEN 1 ELSE tries+1 END,until_ms=CASE WHEN until_ms<=? THEN excluded.until_ms ELSE until_ms END RETURNING tries').bind(bucket,until,now,now).first();
+ if(!row||row.tries>max)throw statusError('Too many attempts. Try again after 20 minutes.',429);
 }
-function answer(row,n){
- const a=row.answers?.[n]?.answer;
- if(typeof a==='string'||typeof a==='number')return String(a);
- if(a&&typeof a==='object'&&!Array.isArray(a))return [a.first,a.middle,a.last].filter(Boolean).join(' ')||[a.year,a.month,a.day].filter(Boolean).join('-');
- return '';
+async function treasurerToken(req,env){
+ const offered=req.headers.get('Authorization')||'';
+ if(!/^Bearer f_[a-f0-9]{64}$/.test(offered))return false;
+ const h=await hash(offered.slice(7)),row=await env.FINANCE.prepare('SELECT expires_at FROM finance_sessions WHERE token_hash=?').bind(h).first();
+ return Boolean(row&&row.expires_at>Date.now());
 }
-const files=(row,n)=>{const a=row.answers?.[n]?.answer;return Array.isArray(a)?a.filter(x=>typeof x==='string'):typeof a==='string'&&a.startsWith('https://')?[a]:[]};
-function safeFile(u){try{const x=new URL(u);return x.protocol==='https:'&&['www.jotform.com','jotform.com','uploads.jotform.com','www.jotformeu.com','jotformeu.com','uploads.jotformeu.com'].includes(x.hostname)&&!x.username&&!x.password?x:null}catch{return null}}
+async function treasurerLogin(req,env){
+ const fields=credentials(JSON.parse(new TextDecoder().decode(await limitedBody(req,4096))));
+ const configured=await env.FINANCE.prepare('SELECT proof FROM finance_treasurer_auth WHERE id=1').first();
+ if(!configured)throw statusError('Owner must connect the existing Treasurer login first.',503);
+ // Cloudflare sets CF-Connecting-IP; hash IP before storing a short-lived attempt bucket.
+ const bucket=await hash('finance-login:'+String(req.headers.get('CF-Connecting-IP')||'unknown'));
+ await loginAttempt(env,bucket,5);await loginAttempt(env,'global-finance-login',20);
+ const entered=await proof(env,fields);
+ if(!equal(entered,configured.proof))throw statusError('Meeting Room sign-in was not accepted. Check your login details.',401);
+ await env.FINANCE.prepare('DELETE FROM finance_login_attempts WHERE bucket=?').bind(bucket).run();
+ await env.FINANCE.prepare('DELETE FROM finance_sessions WHERE expires_at<=?').bind(Date.now()).run();
+ const token='f_'+hex(crypto.getRandomValues(new Uint8Array(32))),expiresAt=Date.now()+4*60*60*1000;
+ await env.FINANCE.prepare('INSERT INTO finance_sessions(token_hash,expires_at) VALUES (?,?)').bind(await hash(token),expiresAt).run();
+ return response(req,{token,expiresAt});
+}
+async function setupTreasurer(req,env){
+ const fields=credentials(JSON.parse(new TextDecoder().decode(await limitedBody(req,4096))));
+ const digest=await proof(env,fields);
+ await env.FINANCE.batch([
+  env.FINANCE.prepare('INSERT INTO finance_treasurer_auth(id,proof,updated_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET proof=excluded.proof,updated_at=excluded.updated_at').bind(digest,new Date().toISOString()),
+  env.FINANCE.prepare('DELETE FROM finance_sessions'),
+  env.FINANCE.prepare('DELETE FROM finance_login_attempts')
+ ]);
+ return response(req,{ok:true});
+}
+// Existing private LEVY VIEW service receives the official Jotform webhook
+// and stores submissions in its own D1. Do not create another form or request
+// Jotform/Supabase credentials here. This secret is server-to-server only.
+const LEVY_RELAY='https://rock-esports-levy-access.royalbull19.chatgpt.site';
+async function relay(env,path){
+ if(!/^[0-9a-f]{64}$/.test(env.FINANCE_RELAY_KEY||''))throw statusError('Existing LEVY VIEW bridge not configured yet',503);
+ const r=await fetch(LEVY_RELAY+'/api/finance/levy'+path,{headers:{Authorization:'Bearer '+env.FINANCE_RELAY_KEY,Accept:'application/json'},redirect:'error',cf:{cacheEverything:false,cacheTtlByStatus:{'100-599':-1}}});
+ if(!r.ok)throw statusError('Existing LEVY VIEW service unavailable ('+r.status+')',502);
+ return await r.json();
+}
 function amountPaisa(raw){const n=String(raw).replace(/,/g,'').trim();if(!/^\d+(\.\d{1,2})?$/.test(n))return null;const p=Math.round(Number(n)*100);return Number.isSafeInteger(p)?p:null}
-const rowId=/^\d{10,30}$/;
-function jfRow(row,fields){
- if(!rowId.test(String(row.id))||String(row.status).toUpperCase()==='DELETED')return null;
- const receipt=files(row,fields.receipt).filter(safeFile);
- return {id:String(row.id),name:answer(row,fields.name),amount:amountPaisa(answer(row,fields.amount)),month:answer(row,fields.month),date:fields.date?answer(row,fields.date):'',receivedAt:String(row.created_at||''),receiptCount:receipt.length,reference:fields.reference?answer(row,fields.reference):''};
+const rowId=/^\d{6,30}$/;
+function relayRow(row){
+ if(!rowId.test(String(row.id))||!row.values)return null;
+ const value=key=>String(row.values[key]?.text||'');
+ const receipts=row.values['10']?.files;
+ // The existing service deliberately strips original Jotform receipt URLs.
+ return {id:String(row.id),name:value('2'),amount:amountPaisa(value('6')),month:value('4'),date:value('7'),receivedAt:String(row.submittedAt||''),receiptCount:Array.isArray(receipts)?receipts.length:0,reference:value('9')};
 }
 function b64(bytes){let out='';for(let i=0;i<bytes.length;i+=8192)out+=String.fromCharCode(...bytes.slice(i,i+8192));return btoa(out)}
 function decode64(value){return Uint8Array.from(atob(value),x=>x.charCodeAt(0))}
@@ -98,9 +133,17 @@ export async function financeRoute(req,env,deps){
    if(p.endsWith('/access'))return response(req,{approved:true});
    const {state}=await read(env.FINANCE);return response(req,{report:state.published});
   }
-  const auth=req.headers.get('Authorization')||'';
-  const actor=await deps.owner(req,env)?'owner':auth.startsWith('Bearer ')&&await secretMatch(auth.slice(7),env.FINANCE_KEY)?'treasurer':null;
-  if(!actor)return response(req,{error:'Finance authorization required'},401);
+  if(p==='/api/finance/login'&&req.method==='POST')return await treasurerLogin(req,env);
+  const actor=await deps.owner(req,env)?'owner':await treasurerToken(req,env)?'treasurer':null;
+  if(!actor)return response(req,{error:'Owner or Treasurer authorization required'},401);
+  if(p==='/api/finance/treasurer-setup'&&req.method==='POST'){
+   if(actor!=='owner')return response(req,{error:'Owner only'},403);
+   return await setupTreasurer(req,env);
+  }
+  if(p==='/api/finance/logout'&&req.method==='POST'){
+   if(actor==='treasurer')await env.FINANCE.prepare('DELETE FROM finance_sessions WHERE token_hash=?').bind(await hash(req.headers.get('Authorization').slice(7))).run();
+   return response(req,{ok:true});
+  }
   if(p==='/api/finance/draft'&&req.method==='GET'){const {rev,state}=await synced(env,deps.recordState);return response(req,{rev,state,actor})}
   if(p==='/api/finance/action'&&req.method==='POST'){
    const a=JSON.parse(new TextDecoder().decode(await limitedBody(req,25000)));
@@ -110,8 +153,9 @@ export async function financeRoute(req,env,deps){
     const file=await env.FINANCE.prepare('SELECT id FROM finance_receipts WHERE id=?').bind(a.action.receipt).first();if(!file)throw Error('Receipt does not exist');
    }
    if(a.action?.type==='payment'&&a.action.sourceId&&!state.payments.some(p=>p.sourceId===a.action.sourceId)){
-    const row=await jf(env,'/submission/'+encodeURIComponent(a.action.sourceId));
-    if(String(row.form_id)!==env.JOTFORM_FORM_ID)throw Error('Submission does not belong to the official LEVY FORM');
+    if(!rowId.test(a.action.sourceId))throw Error('Invalid official submission identifier');
+    const result=await relay(env,'/submission?submission='+encodeURIComponent(a.action.sourceId));
+    if(String(result.row?.id)!==a.action.sourceId)throw Error('Submission does not belong to the official LEVY FORM');
    }
    const publishing=a.action?.type==='publish';
    if(publishing&&env.FINANCE_READY!=='1')throw statusError('Owner must complete migration and enable financial publishing first',409);
@@ -126,21 +170,15 @@ export async function financeRoute(req,env,deps){
    return response(req,{report:JSON.parse(r.payload)});
   }
   if(p==='/api/finance/levy'&&req.method==='GET'){
-   const {fields}=jfConfig(env),offset=Number(url.searchParams.get('offset')||0);
+   const offset=Number(url.searchParams.get('offset')||0);
    if(!Number.isSafeInteger(offset)||offset<0||offset>100000)throw Error('Invalid page');
-   const rows=await jf(env,'/form/'+env.JOTFORM_FORM_ID+'/submissions?limit=50&offset='+offset+'&orderby=created_at');
-   if(!Array.isArray(rows))throw statusError('Invalid LEVY FORM response',502);
-   return response(req,{rows:rows.map(r=>jfRow(r,fields)).filter(Boolean),nextOffset:rows.length===50?offset+50:null});
+   const data=await relay(env,'?offset='+offset);
+   if(!Array.isArray(data.rows))throw statusError('Invalid LEVY VIEW response',502);
+   return response(req,{rows:data.rows.map(relayRow).filter(Boolean),nextOffset:data.nextOffset??null});
   }
   if(p==='/api/finance/levy-receipt'&&req.method==='GET'){
-   const {fields}=jfConfig(env),id=url.searchParams.get('id'),index=Number(url.searchParams.get('index')||0);
-   if(!rowId.test(id||'')||!Number.isInteger(index)||index<0||index>20)throw Error('Invalid receipt');
-   const row=await jf(env,'/submission/'+id);
-   if(String(row.form_id)!==env.JOTFORM_FORM_ID)throw Error('Unknown submission');
-   const source=safeFile(files(row,fields.receipt).filter(safeFile)[index]);if(!source)throw Error('Receipt file not found');
-   // Never send the Jotform API key to a file host or a redirect.
-   const r=await fetch(source.href,{redirect:'error'});if(!r.ok)throw statusError('Private receipt requires separate Jotform access; do not verify without checking the bank',502);
-   const bytes=await limitedBody(r,5_000_000),mime=detectMime(bytes);if(!mime)throw Error('Unsupported receipt type');return binary(req,bytes,mime);
+   // Existing Levy View intentionally doesn't expose original private Jotform uploads.
+   return response(req,{error:'Receipt is protected in the existing LEVY FORM. Check the authorized original receipt and bank transaction before verifying.'},403);
   }
   if(p==='/api/finance/receipt'&&req.method==='POST'){
    const bytes=await limitedBody(req,MAX_RECEIPT),mime=detectMime(bytes);if(!mime)throw Error('Upload PNG, JPG, WebP or PDF under 1 MB');
