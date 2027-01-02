@@ -34,7 +34,7 @@ function renderControl(){
  if(!state)return;const rows=monthRows(state,month),t=totals(state),active=state.members.filter(m=>m.active).length;
  const last=state.published?.publishedAt||'अझै प्रकाशित छैन';
  let body=summaries(t,sumDue(rows))+'<div class="panel published"><div><b>'+active+' / 28</b> सक्रिय सदस्य · '+(28-active)+' खाली स्थान<br><small>Last publish: '+esc(last)+'</small></div><div class="controls">'+btn('Refresh','refresh')+btn('Preview report','preview')+btn('PUBLISH FINANCIAL REPORT','publish','','publish')+'</div></div>';
- const visibleNav=actor==='owner'?[['owner-admin','OWNER ADMIN / EDIT CONTROL'],...nav]:nav;
+ const visibleNav=actor==='owner'?[['owner-admin','OWNER ADMIN / EDIT CONTROL'],['owner-website','WEBSITE ADMIN / EDIT'],...nav]:nav;
  body+='<nav class="tabs" aria-label="Finance departments">'+visibleNav.map(([k,title])=>'<button data-action="tab" data-id="'+k+'" class="'+(tab===k?'active ':'')+(k==='out'?'out':'')+'">'+esc(title)+'</button>').join('')+'</nav>';
  if(tab==='members'){
   const filtered=filter==='ALL'?rows:rows.filter(r=>r.status===filter);
@@ -42,7 +42,7 @@ function renderControl(){
 
  }
  if(actor==='owner'&&tab==='owner-admin'){
-  body+=panel('OWNER ADMIN / EDIT CONTROL','<div class="controls" style="margin-bottom:14px"><a class="button outline" href="../../?owner=1#finance-management">OPEN EXISTING FINANCE ADMIN / EDIT</a><a class="button outline" href="../../?owner=1">OPEN WEBSITE ADMIN / EDIT</a></div><div class="notice alert">पुरानो आर्थिक हिसाब पूर्ण रूपमा सुरक्षित र जाँच नगरेसम्म वास्तविक रिपोर्ट Publish नगर्नुहोस्।</div>'+btn('Set existing Treasurer login','treasurer-setup')+' '+btn('Set verified opening balance','opening')+' '+btn('Private ledger backup (JSON)','backup')+table(['सदस्य','Start date','Historical correction'],state.members.map(m=>[esc(m.name),esc(m.periods[0].start),btn('Correct start date','membership-start','data-id="'+esc(m.id)+'"')])));
+  body+=panel('OWNER ADMIN / EDIT CONTROL','<div class="controls" style="margin-bottom:14px"><a class="button outline" href="../../?owner=1#finance-management">OPEN EXISTING FINANCE ADMIN / EDIT</a>'+btn('OPEN WEBSITE ADMIN / EDIT PANEL','tab','data-id="owner-website"','publish')+'</div><div class="notice alert">पुरानो आर्थिक हिसाब पूर्ण रूपमा सुरक्षित र जाँच नगरेसम्म वास्तविक रिपोर्ट Publish नगर्नुहोस्।</div>'+btn('Set existing Treasurer login','treasurer-setup')+' '+btn('Set verified opening balance','opening')+' '+btn('Private ledger backup (JSON)','backup')+table(['सदस्य','Start date','Historical correction'],state.members.map(m=>[esc(m.name),esc(m.periods[0].start),btn('Correct start date','membership-start','data-id="'+esc(m.id)+'"')])));
  }
  if(tab==='levy-view'){
   body+=panel('MONTHLY LEVY · VIEW ONLY', '<div class="notice">पुरानै आधिकारिक LEVY FORM बाट आएका विवरण। यो पढ्न मात्र मिल्ने View हो। वित्तीय हिसाबमा रकम जोड्न LEVY VERIFICATION मा बैंक जाँच गरेर प्रमाणित गर्नुहोस्।</div><div class="toolbar">'+btn('Refresh LEVY VIEW','levy-refresh')+btn('Open verification','tab','data-id="levy"','publish')+'<a class="button outline" href="../../#finance-management" target="_blank" rel="noopener noreferrer">Original Finance Archive / LEVY VIEW</a></div>'+(levyLoaded?table(['फारमको नाम','रकम','महिना','Bank payment date','Submitted at','Transaction reference','रसिद','Recorded status'],levyRows.map(r=>{const existing=state.payments.find(p=>p.sourceId===r.id);return[esc(r.name),esc(fmt(r.amount)),esc(r.month||'—'),esc(r.date||'—'),esc(r.receivedAt),esc(r.reference||'—'),esc(r.receiptCount?'Protected receipt ('+r.receiptCount+')':'No receipt'),badge(existing?(existing.status==='verified'?'VERIFIED':existing.status.toUpperCase()):'NOT VERIFIED')]})):'<div class="empty">Loading official LEVY VIEW…</div>')+'<div class="pagination">'+btn('Previous','levy-prev',offset===0?'disabled':'')+btn('Next','levy-next',nextOffset===null?'disabled':'')+'</div>');
@@ -66,6 +66,55 @@ function renderControl(){
   body+=panel('EDIT HISTORY',table(['Date','Actor','Action','Previous','Updated'],[...state.history].reverse().map(h=>[esc(h.at),esc(h.actor),esc(h.action),'<small>'+esc(JSON.stringify(h.previous))+'</small>','<small>'+esc(JSON.stringify(h.current))+'</small>'])));
  }
  app.innerHTML=body;
+ if(mode==='owner')syncWebsiteAdmin();
+}
+// Use the original website editor itself, not a second implementation or data copy.
+// No iframe is created before Owner authentication or before opening this tab.
+let websiteAdminFrame=null;
+function closeWebsiteAdmin(){
+ const panel=$('websiteAdminPanel'),host=$('websiteAdminFrameHost');
+ if(panel)panel.hidden=true;
+ if(websiteAdminFrame){websiteAdminFrame.remove();websiteAdminFrame=null}
+ if(host)host.replaceChildren();
+}
+function leaveWebsiteAdmin(){
+ if(tab==='owner-website'&&websiteAdminFrame&&!window.confirm('Save any changes in the website editor before leaving. Close the editor?'))return;
+ tab='owner-admin';closeWebsiteAdmin();renderControl();
+}
+function syncWebsiteAdmin(){
+ const panel=$('websiteAdminPanel'),host=$('websiteAdminFrameHost');
+ if(!panel||!host)return;
+ if(mode!=='owner'||actor!=='owner'||!key||tab!=='owner-website'){closeWebsiteAdmin();return}
+ panel.hidden=false;
+ if(websiteAdminFrame)return;
+ const frame=document.createElement('iframe');
+ frame.title='ROCK ESPORTS — original Owner Admin / Edit';
+ frame.referrerPolicy='no-referrer';
+ frame.style.cssText='display:block;width:100%;height:calc(100vh - 120px);min-height:540px;border:1px solid #285170;border-radius:12px;background:#06101c';
+ frame.addEventListener('load',()=>{
+  try{
+   // Original Admin/Edit links can open their existing independent controls inside
+   // the frame. If its Finance link is used, return to this same dashboard instead
+   // of nesting another finance system.
+   const path=frame.contentWindow.location.pathname;
+   if(path.endsWith('/members/finance/owner-control.html')){
+    tab='owner-admin';closeWebsiteAdmin();renderControl();return;
+   }
+   const doc=frame.contentDocument;
+   if(!doc?.getElementById('adminOverlay'))return;
+   // Layout styling is limited to the embedded copy; the original website stays unchanged.
+   if(!doc.getElementById('rockFinanceEmbedStyles')){
+    const style=doc.createElement('style');style.id='rockFinanceEmbedStyles';
+    style.textContent='body::before{content:"";position:fixed;inset:0;background:#06101c;z-index:99;pointer-events:none}#adminOverlay.open{padding:0;background:#06101c}#adminOverlay.open>.modal{width:100%;max-width:none;height:100%;max-height:100%;border-radius:0}#loginOverlay.open{background:#06101c}#rockAiChatRoot,#rockIntroSequence{display:none!important}';
+    doc.head.append(style);
+   }
+   doc.querySelectorAll('#adminOverlay button[onclick="closeAdmin()"],#loginOverlay button[onclick="closeLogin()"]').forEach(button=>{
+    button.addEventListener('click',()=>{tab='owner-admin';closeWebsiteAdmin();renderControl()},{once:true});
+   });
+  }catch{/* External sign-in and independent admin pages keep their existing behavior. */}
+ });
+ frame.src='../../?owner=1';
+ websiteAdminFrame=frame;host.append(frame);
 }
 function formerPanel(former,period='all'){
  if(period!=='all')former=former.map(m=>{const rows=m.rows.filter(r=>r.date.startsWith(period));return {...m,rows,total:rows.reduce((a,r)=>a+r.amount,0)}});
@@ -203,7 +252,7 @@ app.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action,id=b.dataset.id;
  if(['treasurer-setup','opening','membership-start','backup'].includes(a)&&actor!=='owner')return;
  try{
-  if(a==='tab'){if(!nav.some(([k])=>k===id)&&!(actor==='owner'&&id==='owner-admin'))return;tab=id;filter='ALL';renderControl();if((tab==='levy'||tab==='levy-view')&&!levyLoaded)await loadLevy();return}
+  if(a==='tab'){if(!nav.some(([k])=>k===id)&&!(actor==='owner'&&['owner-admin','owner-website'].includes(id)))return;if(tab==='owner-website'&&id!==tab&&websiteAdminFrame&&!window.confirm('Save any changes in the website editor before leaving. Close the editor?'))return;tab=id;filter='ALL';renderControl();if((tab==='levy'||tab==='levy-view')&&!levyLoaded)await loadLevy();return}
   if(a==='refresh'){await refresh();return}
   if(a==='rate')return rate(id);
   if(a==='add-payment')return payment({},null,id);
@@ -228,6 +277,7 @@ app.addEventListener('click',async e=>{
  }catch(err){message(err.message,true)}
 });
 if(mode==='control'||mode==='owner'){
+ if(mode==='owner'&&$('closeWebsiteAdmin'))$('closeWebsiteAdmin').onclick=leaveWebsiteAdmin;
  async function signedIn(){tab=mode==='owner'?'owner-admin':'members';await refresh();$('login').hidden=true;app.hidden=false;$('logout').hidden=false;message(actor==='owner'?'Secure Owner Finance Control':'Secure Treasurer Finance Control')}
  $('login-form')?.addEventListener('submit',async e=>{
   e.preventDefault();const f=new FormData(e.target),button=e.target.querySelector('button');button.disabled=true;message('Signing in…');
@@ -237,8 +287,8 @@ if(mode==='control'||mode==='owner'){
   }catch(err){key='';state=null;message(err.message,true)}finally{e.target.elements.password.value='';button.disabled=false}
  });
  $('owner-login-form')?.addEventListener('submit',async e=>{e.preventDefault();key=e.target.elements.key.value.trim();e.target.elements.key.value='';message('Signing in…');try{await signedIn()}catch(err){key='';state=null;message(err.message,true)}});
- $('logout').onclick=async()=>{try{if(key)await request('logout',{method:'POST'})}catch{}finally{key='';state=null;actor='';tab=mode==='owner'?'owner-admin':'members';levyRows=[];levyLoaded=false;app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true;message('Logged out')}};
- window.addEventListener('pagehide',()=>{key='';state=null;actor='';app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true});
+ $('logout').onclick=async()=>{try{if(key)await request('logout',{method:'POST'})}catch{}finally{if(mode==='owner')closeWebsiteAdmin();key='';state=null;actor='';tab=mode==='owner'?'owner-admin':'members';levyRows=[];levyLoaded=false;app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true;message('Logged out')}};
+ window.addEventListener('pagehide',()=>{if(mode==='owner')closeWebsiteAdmin();key='';state=null;actor='';app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true});
 }else{
  $('reload').onclick=loadMember;$('memberRetry').onclick=loadMember;
  window.addEventListener('storage',e=>{if(e.key===null||['rockRulesDeviceCredentialV1','rockAppPrivateWanted','rockAppUnlinkPending'].includes(e.key))loadMember()});
