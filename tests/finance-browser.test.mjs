@@ -63,7 +63,7 @@ try{
  await member.setViewportSize({width:390,height:844});
  assert.equal(await member.locator('body').evaluate(e=>e.scrollWidth<=innerWidth),true);
  await member.screenshot({path:'/tmp/rock-finance-member.png',fullPage:true});
- approved=false;await member.getByRole('button',{name:'Refresh'}).click();await member.getByText('This device is not approved').waitFor();
+ approved=false;await member.getByRole('button',{name:'Refresh'}).click();await member.getByRole('heading',{name:'ACCESS RESTRICTED'}).waitFor();assert(await member.locator('#memberDashboard').isHidden());
  assert.equal(await member.locator('#app').innerText(),'');
  assert.deepEqual(errors,[]);
  console.log('PASS desktop control, 21 official names, Member Out, Jotform review/tick, publish gate, mobile transparency, device denial, no viewport overflow or JS errors.');

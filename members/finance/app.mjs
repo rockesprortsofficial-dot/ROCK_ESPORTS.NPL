@@ -88,11 +88,56 @@ function renderMember(){
 async function refresh(){
  const data=await (await request('draft')).json();if(data.actor!==allowedActor)throw Error('This account is not authorized for this control panel.');rev=data.rev;state=data.state;actor=data.actor;renderControl();
 }
-async function loadMember(){
- app.replaceChildren();report=null;key=deviceKey();
- if(!/^[a-f0-9]{64}$/.test(key)){message('Owner बाट अनुमति प्राप्त डिभाइसमा मात्र हेर्न मिल्छ।',true);return}
- try{const data=await(await request('member')).json();if(key!==deviceKey()||document.hidden)return;report=data.report;message('');renderMember()}catch(e){if(e.status===503&&e.message==='Financial reports are not live yet'){message('');app.innerHTML='<section class="panel empty">आर्थिक रिपोर्ट सदस्यका लागि अझै उपलब्ध छैन। प्रकाशित भएपछि यहाँ देखिनेछ। / The financial report will appear here when publication is enabled.</section>'}else message(e.message,true)}
+// Member UI is fail-closed. Only the backend-verified device can reveal it.
+let memberGeneration=0,memberRequest=null,memberCheckPending=false;
+function lockMember(title='PRIVATE ACCESS',detail='Owner बाट अनुमति प्राप्त डिभाइसमा मात्र प्रवेश गर्न मिल्छ।'){
+ memberGeneration++;memberRequest?.abort();memberRequest=null;
+ report=null;key='';app.replaceChildren();$('memberDashboard').hidden=true;
+ $('memberGate').hidden=false;$('gateTitle').textContent=title;$('gateStatus').textContent=detail;
+ document.title='ROCK ESPORTS | Private access';
 }
+function showMember(){
+ $('memberDashboard').hidden=false;$('memberGate').hidden=true;document.title='ROCK ESPORTS | Financial Transparency';
+}
+async function loadMember(){
+ lockMember('CHECKING PERMISSION','डिभाइसको अनुमति जाँच हुँदैछ…');
+ if(document.hidden)return;
+ const token=deviceKey();
+ if(!/^[a-f0-9]{64}$/.test(token)){lockMember('ACCESS RESTRICTED','यो डिभाइसमा प्रवेश अनुमति छैन। / Owner-approved member devices only.');return}
+ key=token;
+ const generation=memberGeneration,controller=typeof AbortController==='function'?new AbortController():null;
+ memberRequest=controller;
+ const current=()=>generation===memberGeneration&&token===deviceKey()&&!document.hidden;
+ try{
+  const data=await(await request('member',controller?{signal:controller.signal}:{})).json();
+  if(!current())return;
+  report=data.report;message('');renderMember();showMember();
+ }catch(e){
+  if(!current())return;
+  // The API returns this exact readiness status only AFTER device approval.
+  if(e.status===503&&e.message==='Financial reports are not live yet'){
+   message('');app.innerHTML='<section class="panel empty">आर्थिक रिपोर्ट सदस्यका लागि अझै उपलब्ध छैन। प्रकाशित भएपछि यहाँ देखिनेछ। / The financial report will appear here when publication is enabled.</section>';showMember();
+  }else if(e.status===401||e.status===403){lockMember('ACCESS RESTRICTED','यो डिभाइसमा प्रवेश अनुमति छैन। / Owner-approved member devices only.')}
+  else lockMember('PERMISSION CHECK UNAVAILABLE','अनुमति जाँच हुन सकेन। फेरि जाँच गर्नुहोस्। / Check again.');
+ }finally{if(generation===memberGeneration)memberRequest=null}
+}
+async function recheckMember(){
+ // Revalidate while the dashboard is visible, without downloading any ledger.
+ if(memberCheckPending||document.hidden||$('memberDashboard').hidden)return;
+ const token=deviceKey(),generation=memberGeneration;
+ if(!/^[a-f0-9]{64}$/.test(token)||token!==key){lockMember('ACCESS RESTRICTED');return}
+ memberCheckPending=true;
+ const controller=typeof AbortController==='function'?new AbortController():null;
+ const timer=setTimeout(()=>controller?.abort(),10000);
+ try{
+  const r=await fetch(API+'/api/record-form/access',{headers:{Authorization:'Bearer '+token},credentials:'omit',cache:'no-store',redirect:'error',...(controller?{signal:controller.signal}:{})});
+  const allowed=r.ok&&(await r.json()).approved===true;
+  if(generation===memberGeneration&&!document.hidden&&(!allowed||token!==deviceKey()))lockMember('ACCESS RESTRICTED','यो डिभाइसमा प्रवेश अनुमति छैन। / Owner-approved member devices only.');
+ }catch{
+  if(generation===memberGeneration&&!document.hidden)lockMember('PERMISSION CHECK UNAVAILABLE','अनुमति जाँच हुन सकेन। फेरि जाँच गर्नुहोस्। / Check again.');
+ }finally{clearTimeout(timer);memberCheckPending=false}
+}
+
 async function save(action){
  if(busy)throw Error('Please wait');busy=true;
  try{const data=await(await request('action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev,action})})).json();rev=data.rev;state=data.state;actor=data.actor;renderControl();message('Saved successfully · सुरक्षित भयो।')}finally{busy=false}
@@ -190,7 +235,13 @@ if(mode==='control'||mode==='owner'){
  $('logout').onclick=async()=>{try{if(key)await request('logout',{method:'POST'})}catch{}finally{key='';state=null;actor='';tab='members';levyRows=[];levyLoaded=false;app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true;message('Logged out')}};
  window.addEventListener('pagehide',()=>{key='';state=null;actor='';app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true});
 }else{
- $('reload').onclick=loadMember;window.addEventListener('storage',e=>{if(['rockRulesDeviceCredentialV1','rockAppPrivateWanted','rockAppUnlinkPending'].includes(e.key))loadMember()});
- window.addEventListener('rock-member-session',loadMember);document.addEventListener('visibilitychange',()=>{if(document.hidden){app.replaceChildren();report=null;key=''}else loadMember()});
- window.addEventListener('pagehide',()=>{report=null;key='';app.replaceChildren()});loadMember();
+ $('reload').onclick=loadMember;$('memberRetry').onclick=loadMember;
+ window.addEventListener('storage',e=>{if(e.key===null||['rockRulesDeviceCredentialV1','rockAppPrivateWanted','rockAppUnlinkPending'].includes(e.key))loadMember()});
+ window.addEventListener('rock-member-session',loadMember);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)lockMember();else loadMember()});
+ window.addEventListener('pagehide',()=>lockMember());
+ window.addEventListener('pageshow',e=>{if(e.persisted)loadMember()});
+ // Tiny device-only check, only while the member dashboard is open.
+ setInterval(recheckMember,60000);
+ loadMember();
 }
