@@ -7,7 +7,7 @@ const num=x=>x===null||x===undefined?'':String(x/100);
 const amount=x=>{if(!/^\d+(\.\d{1,2})?$/.test(x))throw Error('Enter a valid NPR amount (up to two decimals)');return Math.round(Number(x)*100)};
 const monthNow=()=>today().slice(0,7);
 let key='',rev=0,state=null,actor='',tab='members',month=monthNow(),filter='ALL',report=null,scope='all',levyRows=[],offset=0,nextOffset=null,levyLoaded=false,busy=false;
-const nav=[['members','MEMBER RECORD'],['levy','LEVY VERIFICATION'],['income','INCOME RECORD'],['expense','EXPENSE CONTROL'],['out','MEMBER OUT RECORD'],['monthly','MONTHLY REPORT'],['annual','ANNUAL REPORT'],['history','EDIT & PUBLISH HISTORY']];
+const nav=[['members','MEMBER RECORD'],['levy-view','LEVY VIEW'],['levy','LEVY VERIFICATION'],['income','INCOME RECORD'],['expense','EXPENSE CONTROL'],['out','MEMBER OUT RECORD'],['monthly','MONTHLY REPORT'],['annual','ANNUAL REPORT'],['history','EDIT & PUBLISH HISTORY']];
 function message(t,err=false){$('status').textContent=t;$('status').classList.toggle('error',err)}
 async function request(path,options={}){
  const token=key;if(!token)throw Error('Authorization required');
@@ -38,6 +38,9 @@ function renderControl(){
   const filtered=filter==='ALL'?rows:rows.filter(r=>r.status===filter);
   body+=panel('MEMBER RECORD — आधिकारिक सूची','<div class="notice">ROCK ESPORTS FORM बाट प्रकाशित वास्तविक नाम। सदस्यको नाम यहाँ परिवर्तन गर्न मिल्दैन।</div><div class="toolbar">'+monthPicker()+'<label>स्थिति / Filter<select id="filter">'+['ALL','PAID','UNPAID','PENDING','PARTIAL PAID','REJECTED','RATE REQUIRED'].map(s=>'<option'+(filter===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label></div>'+monthlyCounts(rows)+memberTable(filtered,true));
   if(actor==='owner')body+=panel('Owner migration tools','<div class="notice alert">पुरानो आर्थिक हिसाब पूर्ण रूपमा सुरक्षित र जाँच नगरेसम्म वास्तविक रिपोर्ट Publish नगर्नुहोस्।</div>'+btn('Set existing Treasurer login','treasurer-setup')+' '+btn('Set verified opening balance','opening')+' '+btn('Private ledger backup (JSON)','backup')+table(['सदस्य','Start date','Historical correction'],state.members.map(m=>[esc(m.name),esc(m.periods[0].start),btn('Correct start date','membership-start','data-id="'+esc(m.id)+'"')])));
+ }
+ if(tab==='levy-view'){
+  body+=panel('MONTHLY LEVY · VIEW ONLY', '<div class="notice">पुरानै आधिकारिक LEVY FORM बाट आएका विवरण। यो पढ्न मात्र मिल्ने View हो। वित्तीय हिसाबमा रकम जोड्न LEVY VERIFICATION मा बैंक जाँच गरेर प्रमाणित गर्नुहोस्।</div><div class="toolbar">'+btn('Refresh LEVY VIEW','levy-refresh')+btn('Open verification','tab','data-id="levy"','publish')+'<a class="button outline" href="../../#finance-management" target="_blank" rel="noopener noreferrer">Original Finance Archive / LEVY VIEW</a></div>'+(levyLoaded?table(['फारमको नाम','रकम','महिना','Bank payment date','Submitted at','Transaction reference','रसिद','Recorded status'],levyRows.map(r=>{const existing=state.payments.find(p=>p.sourceId===r.id);return[esc(r.name),esc(fmt(r.amount)),esc(r.month||'—'),esc(r.date||'—'),esc(r.receivedAt),esc(r.reference||'—'),esc(r.receiptCount?'Protected receipt ('+r.receiptCount+')':'No receipt'),badge(existing?(existing.status==='verified'?'VERIFIED':existing.status.toUpperCase()):'NOT VERIFIED')]})):'<div class="empty">Loading official LEVY VIEW…</div>')+'<div class="pagination">'+btn('Previous','levy-prev',offset===0?'disabled':'')+btn('Next','levy-next',nextOffset===null?'disabled':'')+'</div>');
  }
  if(tab==='levy'){
   body+=panel('LEVY FORM — Payment verification','<div class="toolbar"><p class="muted">पुरानै LEVY VIEW बाट आएको विवरण। बैंकमा रकम र transaction reference जाँच गर्नुहोस्। व्यक्तिगत Jotform रसिद मूल सुरक्षित खातामा मात्र हेर्न मिल्छ।</p>'+btn('Refresh LEVY FORM','levy-refresh')+'<a class="button outline" href="../../#finance-management" target="_blank" rel="noopener noreferrer">Existing LEVY VIEW</a>'+btn('Manual historical payment','add-payment')+'</div>'+(levyLoaded?table(['फारमको नाम','रकम','महिना','बुझाएको मिति','रसिद','Check'],levyRows.map(r=>{const existing=state.payments.find(p=>p.sourceId===r.id);return [esc(r.name),esc(fmt(r.amount)),esc(r.month||'—'),esc(r.receivedAt),r.receiptCount?'<span class="pill pending">'+esc('Protected receipt ('+r.receiptCount+')')+'</span>':'No receipt',btn(existing?'Edit '+existing.status:'Review & verify','review','data-id="'+esc(r.id)+'"')]})):'<div class="empty">Loading official LEVY FORM…</div>')+'<div class="pagination">'+btn('Previous','levy-prev',offset===0?'disabled':'')+btn('Next','levy-next',nextOffset===null?'disabled':'')+'</div>');
@@ -94,7 +97,7 @@ async function save(action){
  try{const data=await(await request('action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev,action})})).json();rev=data.rev;state=data.state;actor=data.actor;renderControl();message('Saved successfully · सुरक्षित भयो।')}finally{busy=false}
 }
 async function loadLevy(o=0){
- try{const data=await(await request('levy?offset='+o)).json();levyRows=data.rows;offset=o;nextOffset=data.nextOffset;levyLoaded=true;message('Existing LEVY VIEW · '+levyRows.length+' submissions');}catch(e){levyRows=[];levyLoaded=true;message(e.message,true)}if(tab==='levy')renderControl();
+ try{const data=await(await request('levy?offset='+o)).json();levyRows=data.rows;offset=o;nextOffset=data.nextOffset;levyLoaded=true;message('Existing LEVY VIEW · '+levyRows.length+' submissions');}catch(e){levyRows=[];levyLoaded=true;message(e.message,true)}if(tab==='levy'||tab==='levy-view')renderControl();
 }
 function openForm(title,html,submit){
  dialog.innerHTML='<div class="toolbar"><h2 style="margin:0">'+esc(title)+'</h2><button type="button" class="outline" id="close-editor">Close</button></div><form id="editor-form"><div class="fields">'+html+'</div><p id="editor-status" role="status" class="error"></p><button type="submit" class="publish" style="width:100%">SAVE</button></form>';
@@ -149,7 +152,7 @@ app.addEventListener('change',e=>{
 app.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action,id=b.dataset.id;
  try{
-  if(a==='tab'){tab=id;filter='ALL';renderControl();if(tab==='levy'&&!levyLoaded)await loadLevy();return}
+  if(a==='tab'){tab=id;filter='ALL';renderControl();if((tab==='levy'||tab==='levy-view')&&!levyLoaded)await loadLevy();return}
   if(a==='refresh'){await refresh();return}
   if(a==='rate')return rate(id);
   if(a==='add-payment')return payment({},null,id);
