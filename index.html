@@ -1031,6 +1031,9 @@ const rockOwnerEntry=new URLSearchParams(location.search).get("owner")==="1";
 function setAdminNavVisible(visible){
   const button=document.getElementById("adminNavButton");
   if(button)button.hidden=!visible;
+  // The existing authenticated Owner session selects the private finance route.
+  const financeLink=document.querySelector("#rockSiteMenu a.rock-finance-nav");
+  if(financeLink)financeLink.href=visible?"./members/finance/owner-control.html":"./members/finance/control.html";
 }
 sb.auth.onAuthStateChange((_event,session)=>{
   setAdminNavVisible(!!session?.user?.email && session.user.email.toLowerCase()===ADMIN_EMAIL.toLowerCase());
@@ -2399,7 +2402,7 @@ if('IntersectionObserver' in window){const observer=new IntersectionObserver(ent
 <script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./service-worker.js", {scope:"./"}).catch(function(){}); }</script>
 <link rel="stylesheet" href="rock-wow.css?v=1">
 <script src="rock-wow-core.js?v=1"></script>
-<script src="rock-wow.js?v=9-finance-single"></script>
+<script src="rock-wow.js?v=10-finance-owner-route"></script>
 <script src="./rock-tdm.js?v=8-delta"></script>
 </body>
 </html>

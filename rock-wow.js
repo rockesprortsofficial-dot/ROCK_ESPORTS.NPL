@@ -237,7 +237,13 @@ const wowVisibilityObserver=new MutationObserver(refreshVisibleWow);for(const el
   const finance = document.createElement('section');
   finance.id = 'finance-management';
   finance.className = 'rock-winners';
-  financePanel.append(finance);
+  // This panel is opened from the existing authenticated Owner Admin/Edit overlay.
+  const ownerFinance = document.createElement('a');
+  ownerFinance.href = './members/finance/owner-control.html';
+  ownerFinance.className = 'module-btn';
+  ownerFinance.textContent = 'OPEN FINANCE OWNER ADMIN / EDIT CONTROL';
+  ownerFinance.style.cssText = 'display:inline-block;margin:0 0 16px;padding:12px 16px;background:#153b57;color:white;border:1px solid #5299c2;border-radius:8px;font-weight:800;text-decoration:none';
+  financePanel.append(ownerFinance, finance);
   tabs.after(financePanel);
   const stylesheet = document.createElement('link');
   stylesheet.rel = 'stylesheet';
