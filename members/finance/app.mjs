@@ -6,7 +6,7 @@ const fmt=x=>x===null||x===undefined?'—':'रु. '+(x/100).toLocaleString('en
 const num=x=>x===null||x===undefined?'':String(x/100);
 const amount=x=>{if(!/^\d+(\.\d{1,2})?$/.test(x))throw Error('Enter a valid NPR amount (up to two decimals)');return Math.round(Number(x)*100)};
 const monthNow=()=>today().slice(0,7);
-let key='',rev=0,state=null,actor='',tab='members',month=monthNow(),filter='ALL',report=null,scope='all',levyRows=[],offset=0,nextOffset=null,levyLoaded=false,busy=false;
+let key='',rev=0,state=null,actor='',tab=mode==='owner'?'owner-admin':'members',month=monthNow(),filter='ALL',report=null,scope='all',levyRows=[],offset=0,nextOffset=null,levyLoaded=false,busy=false;
 const allowedActor=mode==='owner'?'owner':'treasurer';
 const nav=[['members','MEMBER RECORD'],['levy-view','LEVY VIEW'],['levy','LEVY VERIFICATION'],['income','INCOME RECORD'],['expense','EXPENSE CONTROL'],['out','MEMBER OUT RECORD'],['monthly','MONTHLY REPORT'],['annual','ANNUAL REPORT'],['history','EDIT & PUBLISH HISTORY']];
 function message(t,err=false){$('status').textContent=t;$('status').classList.toggle('error',err)}
@@ -34,11 +34,15 @@ function renderControl(){
  if(!state)return;const rows=monthRows(state,month),t=totals(state),active=state.members.filter(m=>m.active).length;
  const last=state.published?.publishedAt||'अझै प्रकाशित छैन';
  let body=summaries(t,sumDue(rows))+'<div class="panel published"><div><b>'+active+' / 28</b> सक्रिय सदस्य · '+(28-active)+' खाली स्थान<br><small>Last publish: '+esc(last)+'</small></div><div class="controls">'+btn('Refresh','refresh')+btn('Preview report','preview')+btn('PUBLISH FINANCIAL REPORT','publish','','publish')+'</div></div>';
- body+='<nav class="tabs" aria-label="Finance departments">'+nav.map(([k,title])=>'<button data-action="tab" data-id="'+k+'" class="'+(tab===k?'active ':'')+(k==='out'?'out':'')+'">'+esc(title)+'</button>').join('')+'</nav>';
+ const visibleNav=actor==='owner'?[['owner-admin','OWNER ADMIN / EDIT CONTROL'],...nav]:nav;
+ body+='<nav class="tabs" aria-label="Finance departments">'+visibleNav.map(([k,title])=>'<button data-action="tab" data-id="'+k+'" class="'+(tab===k?'active ':'')+(k==='out'?'out':'')+'">'+esc(title)+'</button>').join('')+'</nav>';
  if(tab==='members'){
   const filtered=filter==='ALL'?rows:rows.filter(r=>r.status===filter);
   body+=panel('MEMBER RECORD — आधिकारिक सूची','<div class="notice">ROCK ESPORTS FORM बाट प्रकाशित वास्तविक नाम। सदस्यको नाम यहाँ परिवर्तन गर्न मिल्दैन।</div><div class="toolbar">'+monthPicker()+'<label>स्थिति / Filter<select id="filter">'+['ALL','PAID','UNPAID','PENDING','PARTIAL PAID','REJECTED','RATE REQUIRED'].map(s=>'<option'+(filter===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label></div>'+monthlyCounts(rows)+memberTable(filtered,true));
-  if(actor==='owner')body+=panel('OWNER ADMIN / EDIT CONTROL','<div class="notice alert">पुरानो आर्थिक हिसाब पूर्ण रूपमा सुरक्षित र जाँच नगरेसम्म वास्तविक रिपोर्ट Publish नगर्नुहोस्।</div>'+btn('Set existing Treasurer login','treasurer-setup')+' '+btn('Set verified opening balance','opening')+' '+btn('Private ledger backup (JSON)','backup')+table(['सदस्य','Start date','Historical correction'],state.members.map(m=>[esc(m.name),esc(m.periods[0].start),btn('Correct start date','membership-start','data-id="'+esc(m.id)+'"')])));
+
+ }
+ if(actor==='owner'&&tab==='owner-admin'){
+  body+=panel('OWNER ADMIN / EDIT CONTROL','<div class="controls" style="margin-bottom:14px"><a class="button outline" href="../../?owner=1#finance-management">OPEN EXISTING FINANCE ADMIN / EDIT</a><a class="button outline" href="../../?owner=1">OPEN WEBSITE ADMIN / EDIT</a></div><div class="notice alert">पुरानो आर्थिक हिसाब पूर्ण रूपमा सुरक्षित र जाँच नगरेसम्म वास्तविक रिपोर्ट Publish नगर्नुहोस्।</div>'+btn('Set existing Treasurer login','treasurer-setup')+' '+btn('Set verified opening balance','opening')+' '+btn('Private ledger backup (JSON)','backup')+table(['सदस्य','Start date','Historical correction'],state.members.map(m=>[esc(m.name),esc(m.periods[0].start),btn('Correct start date','membership-start','data-id="'+esc(m.id)+'"')])));
  }
  if(tab==='levy-view'){
   body+=panel('MONTHLY LEVY · VIEW ONLY', '<div class="notice">पुरानै आधिकारिक LEVY FORM बाट आएका विवरण। यो पढ्न मात्र मिल्ने View हो। वित्तीय हिसाबमा रकम जोड्न LEVY VERIFICATION मा बैंक जाँच गरेर प्रमाणित गर्नुहोस्।</div><div class="toolbar">'+btn('Refresh LEVY VIEW','levy-refresh')+btn('Open verification','tab','data-id="levy"','publish')+'<a class="button outline" href="../../#finance-management" target="_blank" rel="noopener noreferrer">Original Finance Archive / LEVY VIEW</a></div>'+(levyLoaded?table(['फारमको नाम','रकम','महिना','Bank payment date','Submitted at','Transaction reference','रसिद','Recorded status'],levyRows.map(r=>{const existing=state.payments.find(p=>p.sourceId===r.id);return[esc(r.name),esc(fmt(r.amount)),esc(r.month||'—'),esc(r.date||'—'),esc(r.receivedAt),esc(r.reference||'—'),esc(r.receiptCount?'Protected receipt ('+r.receiptCount+')':'No receipt'),badge(existing?(existing.status==='verified'?'VERIFIED':existing.status.toUpperCase()):'NOT VERIFIED')]})):'<div class="empty">Loading official LEVY VIEW…</div>')+'<div class="pagination">'+btn('Previous','levy-prev',offset===0?'disabled':'')+btn('Next','levy-next',nextOffset===null?'disabled':'')+'</div>');
@@ -197,8 +201,9 @@ app.addEventListener('change',e=>{
 });
 app.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action,id=b.dataset.id;
+ if(['treasurer-setup','opening','membership-start','backup'].includes(a)&&actor!=='owner')return;
  try{
-  if(a==='tab'){tab=id;filter='ALL';renderControl();if((tab==='levy'||tab==='levy-view')&&!levyLoaded)await loadLevy();return}
+  if(a==='tab'){if(!nav.some(([k])=>k===id)&&!(actor==='owner'&&id==='owner-admin'))return;tab=id;filter='ALL';renderControl();if((tab==='levy'||tab==='levy-view')&&!levyLoaded)await loadLevy();return}
   if(a==='refresh'){await refresh();return}
   if(a==='rate')return rate(id);
   if(a==='add-payment')return payment({},null,id);
@@ -223,7 +228,7 @@ app.addEventListener('click',async e=>{
  }catch(err){message(err.message,true)}
 });
 if(mode==='control'||mode==='owner'){
- async function signedIn(){await refresh();$('login').hidden=true;app.hidden=false;$('logout').hidden=false;message(actor==='owner'?'Secure Owner Finance Control':'Secure Treasurer Finance Control')}
+ async function signedIn(){tab=mode==='owner'?'owner-admin':'members';await refresh();$('login').hidden=true;app.hidden=false;$('logout').hidden=false;message(actor==='owner'?'Secure Owner Finance Control':'Secure Treasurer Finance Control')}
  $('login-form')?.addEventListener('submit',async e=>{
   e.preventDefault();const f=new FormData(e.target),button=e.target.querySelector('button');button.disabled=true;message('Signing in…');
   try{
@@ -232,7 +237,7 @@ if(mode==='control'||mode==='owner'){
   }catch(err){key='';state=null;message(err.message,true)}finally{e.target.elements.password.value='';button.disabled=false}
  });
  $('owner-login-form')?.addEventListener('submit',async e=>{e.preventDefault();key=e.target.elements.key.value.trim();e.target.elements.key.value='';message('Signing in…');try{await signedIn()}catch(err){key='';state=null;message(err.message,true)}});
- $('logout').onclick=async()=>{try{if(key)await request('logout',{method:'POST'})}catch{}finally{key='';state=null;actor='';tab='members';levyRows=[];levyLoaded=false;app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true;message('Logged out')}};
+ $('logout').onclick=async()=>{try{if(key)await request('logout',{method:'POST'})}catch{}finally{key='';state=null;actor='';tab=mode==='owner'?'owner-admin':'members';levyRows=[];levyLoaded=false;app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true;message('Logged out')}};
  window.addEventListener('pagehide',()=>{key='';state=null;actor='';app.replaceChildren();app.hidden=true;$('login').hidden=false;$('logout').hidden=true});
 }else{
  $('reload').onclick=loadMember;$('memberRetry').onclick=loadMember;
