@@ -27,7 +27,20 @@ const line=(name,amt,cls='')=>'<div class="lineitem"><span>'+esc(name)+'</span><
 function summaries(t,due){return '<div class="summary">'+metric('कुल आम्दानी · Total income',fmt(t.income),'good')+metric('कुल खर्च · Total expense',fmt(t.expense),'bad')+metric('वास्तविक मौज्दात · Balance',fmt(t.balance),t.balance<0?'bad':'good')+metric('उठ्न बाँकी · Levy due',due===null?'Rate required':fmt(due),'warning')+'</div>'}
 const sumDue=rows=>rows.some(r=>r.remaining===null)?null:rows.reduce((n,r)=>n+r.remaining,0);
 function monthRows(s,m){return monthly(s,m).filter(r=>m!==monthNow()||r.active)}
-function memberTable(rows,editable=false){return table(['नाम / Member','तिर्नुपर्ने','प्रमाणित रकम','बाँकी','स्थिति','भुक्तानी मिति',...(editable?['Rate / Payment']:[])],rows.map(r=>[esc(r.name)+(!r.active?' <small>Former</small>':'')+'<br><small>'+esc(r.role)+'</small>',esc(fmt(r.due)),esc(fmt(r.paid)),esc(fmt(r.remaining)),badge(r.status),esc(r.date||'—'),...(editable?[btn('Rate','rate','data-id="'+esc(r.id)+'"')+' '+btn('Payment','add-payment','data-id="'+esc(r.id)+'"')]:[])]))}
+function memberTable(rows){return table(['नाम / Member','तिर्नुपर्ने','प्रमाणित रकम','बाँकी','स्थिति','भुक्तानी मिति'],rows.map(r=>[esc(r.name)+(!r.active?' <small>Former</small>':'')+'<br><small>'+esc(r.role)+'</small>',esc(fmt(r.due)),esc(fmt(r.paid)),esc(fmt(r.remaining)),badge(r.status),esc(r.date||'—')]))}
+function quickMemberRecords(rows){
+ if(!rows.length)return '<div class="empty">कुनै सदस्य छैन। / No members</div>';
+ return '<div class="quick-list">'+rows.map(r=>{
+  const attrs='data-id="'+esc(r.id)+'"';
+  const transactions=state.payments.filter(p=>p.memberId===r.id&&p.month===month);
+  const rateOptions=[opt('','दर छान्नुहोस् / Select rate',r.due===null),opt(25000,'नेपाल · रु. 250',r.due===25000),opt(100000,'विदेश · रु. 1,000',r.due===100000)].join('');
+  return '<article class="quick-member" data-member="'+esc(r.id)+'"><div class="quick-name"><strong>'+esc(r.name)+'</strong><small>'+esc(r.role)+(r.active?'':' · Former member')+'</small>'+badge(r.status)+'</div><div class="quick-rate"><label>मासिक दर<select data-quick-rate="'+esc(r.id)+'" aria-label="'+esc(r.name)+' levy rate">'+rateOptions+'</select></label></div><div class="quick-money"><span>तिरेको <strong class="good">'+esc(fmt(r.paid))+'</strong></span><span>बाँकी <strong>'+esc(fmt(r.remaining))+'</strong></span></div><div class="quick-buttons">'+btn('✓ PAID','quick-paid',attrs+(r.due===null||r.remaining===0?' disabled':''),'publish')+btn('✗ UNPAID','quick-unpaid',attrs+(!transactions.some(p=>p.status!=='void')?' disabled':''),'quick-unpaid')+'</div><details class="quick-details"><summary>विवरण / Correction</summary>'+transactions.map(p=>'<div class="lineitem"><span>'+esc(fmt(p.amount))+' · '+esc(p.date)+' · '+esc(p.status)+'</span>'+btn('Edit','payment','data-id="'+esc(p.id)+'"')+'</div>').join('')+btn('Historical / partial payment','add-payment',attrs)+'</details></article>';
+ }).join('')+'</div>';
+}
+function formPaymentButtons(row,existing){
+ const attrs='data-id="'+esc(row.id)+'"';
+ return '<div class="quick-form-actions">'+(existing?.status==='verified'?badge('PAID'):btn('✓ PAID','quick-form-paid',attrs,'publish'))+(existing?.status==='void'||existing?.status==='rejected'?badge('UNPAID'):btn('✗ UNPAID','quick-form-unpaid',attrs,'quick-unpaid'))+btn('Details / correction','review',attrs)+'</div>';
+}
 function monthlyCounts(rows){const paid=rows.filter(r=>r.status==='PAID').length;const un=rows.filter(r=>['UNPAID','REJECTED','PARTIAL PAID'].includes(r.status)).length;const pending=rows.filter(r=>r.status==='PENDING').length;const needs=rows.length-paid-un-pending;return '<div class="counts">'+count('सदस्य / Members',rows.length)+count('तिरेका / Paid',paid,'good')+count('तिर्न बाँकी / Due',un,'bad')+count('जाँच / Pending',pending,'warning')+'</div>'+(needs?'<div class="notice alert">'+needs+' सदस्यको लेभी दर तोक्न बाँकी छ।</div>':'')+'<div class="progress" aria-label="Payment progress"><i style="width:'+ (rows.length?paid/rows.length*100:0)+'%"></i></div>'}
 function monthPicker(){return '<label>महिना / Month<input type="month" id="month" value="'+esc(month)+'"></label>'}
 function renderControl(){
@@ -38,7 +51,7 @@ function renderControl(){
  body+='<nav class="tabs" aria-label="Finance departments">'+visibleNav.map(([k,title])=>'<button data-action="tab" data-id="'+k+'" class="'+(tab===k?'active ':'')+(k==='out'?'out':'')+'">'+esc(title)+'</button>').join('')+'</nav>';
  if(tab==='members'){
   const filtered=filter==='ALL'?rows:rows.filter(r=>r.status===filter);
-  body+=panel('MEMBER RECORD — आधिकारिक सूची','<div class="notice">ROCK ESPORTS FORM बाट प्रकाशित वास्तविक नाम। सदस्यको नाम यहाँ परिवर्तन गर्न मिल्दैन।</div><div class="toolbar">'+monthPicker()+'<label>स्थिति / Filter<select id="filter">'+['ALL','PAID','UNPAID','PENDING','PARTIAL PAID','REJECTED','RATE REQUIRED'].map(s=>'<option'+(filter===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label></div>'+monthlyCounts(rows)+memberTable(filtered,true));
+  body+=panel('MEMBER RECORD — आधिकारिक सूची','<div class="notice"><b>सिधै ✓ PAID / ✗ UNPAID</b> — बैंकमा रकम आएको जाँच गरेर मात्र PAID थिच्नुहोस्। बाँकी लेभी स्वतः जोडिन्छ। आजको नेपाल मिति भुक्तानी मिति हुन्छ; पुरानो मिति वा आंशिक रकमका लागि Correction खोल्नुहोस्। दर एकपटक छान्नुहोस्। नाम ROCK ESPORTS FORM बाट आउँछ।</div><div class="toolbar">'+monthPicker()+'<label>स्थिति / Filter<select id="filter">'+['ALL','PAID','UNPAID','PENDING','PARTIAL PAID','REJECTED','RATE REQUIRED'].map(s=>'<option'+(filter===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label></div>'+monthlyCounts(rows)+quickMemberRecords(filtered));
 
  }
  if(actor==='owner'&&tab==='owner-admin'){
@@ -48,7 +61,7 @@ function renderControl(){
   body+=panel('MONTHLY LEVY · VIEW ONLY', '<div class="notice">पुरानै आधिकारिक LEVY FORM बाट आएका विवरण। यो पढ्न मात्र मिल्ने View हो। वित्तीय हिसाबमा रकम जोड्न LEVY VERIFICATION मा बैंक जाँच गरेर प्रमाणित गर्नुहोस्।</div><div class="toolbar">'+btn('Refresh LEVY VIEW','levy-refresh')+btn('Open verification','tab','data-id="levy"','publish')+'<a class="button outline" href="../../#finance-management" target="_blank" rel="noopener noreferrer">Original Finance Archive / LEVY VIEW</a></div>'+(levyLoaded?table(['फारमको नाम','रकम','महिना','Bank payment date','Submitted at','Transaction reference','रसिद','Recorded status'],levyRows.map(r=>{const existing=state.payments.find(p=>p.sourceId===r.id);return[esc(r.name),esc(fmt(r.amount)),esc(r.month||'—'),esc(r.date||'—'),esc(r.receivedAt),esc(r.reference||'—'),esc(r.receiptCount?'Protected receipt ('+r.receiptCount+')':'No receipt'),badge(existing?(existing.status==='verified'?'VERIFIED':existing.status.toUpperCase()):'NOT VERIFIED')]})):'<div class="empty">Loading official LEVY VIEW…</div>')+'<div class="pagination">'+btn('Previous','levy-prev',offset===0?'disabled':'')+btn('Next','levy-next',nextOffset===null?'disabled':'')+'</div>');
  }
  if(tab==='levy'){
-  body+=panel('LEVY FORM — Payment verification','<div class="toolbar"><p class="muted">पुरानै LEVY VIEW बाट आएको विवरण। बैंकमा रकम र transaction reference जाँच गर्नुहोस्। व्यक्तिगत Jotform रसिद मूल सुरक्षित खातामा मात्र हेर्न मिल्छ।</p>'+btn('Refresh LEVY FORM','levy-refresh')+'<a class="button outline" href="../../#finance-management" target="_blank" rel="noopener noreferrer">Existing LEVY VIEW</a>'+btn('Manual historical payment','add-payment')+'</div>'+(levyLoaded?table(['फारमको नाम','रकम','महिना','बुझाएको मिति','रसिद','Check'],levyRows.map(r=>{const existing=state.payments.find(p=>p.sourceId===r.id);return [esc(r.name),esc(fmt(r.amount)),esc(r.month||'—'),esc(r.receivedAt),r.receiptCount?'<span class="pill pending">'+esc('Protected receipt ('+r.receiptCount+')')+'</span>':'No receipt',btn(existing?'Edit '+existing.status:'Review & verify','review','data-id="'+esc(r.id)+'"')]})):'<div class="empty">Loading official LEVY FORM…</div>')+'<div class="pagination">'+btn('Previous','levy-prev',offset===0?'disabled':'')+btn('Next','levy-next',nextOffset===null?'disabled':'')+'</div>');
+  body+=panel('LEVY FORM — Payment verification','<div class="toolbar"><p class="muted">पुरानै LEVY VIEW बाट आएको विवरण। रकम र reference सही भए सिधै PAID थिच्नुहोस्। UNPAID ले यो submission को प्रमाणित रकम सच्याउँछ; सदस्यको अन्य भुक्तानी सुरक्षित रहन्छ। व्यक्तिगत रसिद मूल सुरक्षित खातामा मात्र हेर्न मिल्छ।</p>'+btn('Refresh LEVY FORM','levy-refresh')+'<a class="button outline" href="../../#finance-management" target="_blank" rel="noopener noreferrer">Existing LEVY VIEW</a>'+btn('Historical / partial correction','add-payment')+'</div>'+(levyLoaded?table(['फारमको नाम','रकम','महिना','बुझाएको मिति','रसिद','Check'],levyRows.map(r=>{const existing=state.payments.find(p=>p.sourceId===r.id);return [esc(r.name),esc(fmt(r.amount)),esc(r.month||'—'),esc(r.receivedAt),r.receiptCount?'<span class="pill pending">'+esc('Protected receipt ('+r.receiptCount+')')+'</span>':'No receipt',formPaymentButtons(r,existing)]})):'<div class="empty">Loading official LEVY FORM…</div>')+'<div class="pagination">'+btn('Previous','levy-prev',offset===0?'disabled':'')+btn('Next','levy-next',nextOffset===null?'disabled':'')+'</div>');
   body+=panel('Recorded levy transactions',table(['सदस्य','महिना','रकम','मिति','स्थिति','Edit'],state.payments.map(p=>[esc(state.members.find(m=>m.id===p.memberId)?.name),esc(p.month),esc(fmt(p.amount)),esc(p.date),badge(p.status==='verified'?'PAID':p.status.toUpperCase()),btn('Edit','payment','data-id="'+esc(p.id)+'"')])));
  }
  if(tab==='income'||tab==='expense'){
@@ -191,9 +204,68 @@ async function recheckMember(){
  }finally{clearTimeout(timer);memberCheckPending=false}
 }
 
-async function save(action){
+async function saveActions(actions){
  if(busy)throw Error('Please wait');busy=true;
- try{const data=await(await request('action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev,action})})).json();rev=data.rev;state=data.state;actor=data.actor;renderControl();message('Saved successfully · सुरक्षित भयो।')}finally{busy=false}
+ let completed=0;
+ try{
+  for(const action of actions){
+   const data=await(await request('action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev,action})})).json();
+   rev=data.rev;state=data.state;actor=data.actor;completed++;
+  }
+  renderControl();message('Saved successfully · सुरक्षित भयो।');
+ }catch(err){
+  if(completed){renderControl();throw Error(completed+' / '+actions.length+' records saved. Refresh and review remaining records. '+err.message)}
+  throw err;
+ }finally{busy=false}
+}
+const save=action=>saveActions([action]);
+const QUICK_REF='MANUAL-CHECK-';
+const manualCheck=p=>String(p?.reference||'').startsWith(QUICK_REF)||String(p?.note||'').startsWith('Manual PAID verification by authorized finance user');
+const memberMonth=(memberId,m)=>monthly(state,m).find(r=>r.id===memberId);
+function assertNoManualDuplicate(memberId,m,amount,paymentId){
+ const row=memberMonth(memberId,m);
+ const other=state.payments.filter(p=>p.memberId===memberId&&p.month===m&&p.id!==paymentId&&p.status==='verified');
+ if(row?.due!=null&&(other.some(manualCheck)||manualCheck(state.payments.find(p=>p.id===paymentId)))&&other.reduce((n,p)=>n+p.amount,0)+amount>row.due)throw Error('यो महिनाको लेभी पहिले नै PAID भएको हुन सक्छ। पहिले manual record सच्याउनुहोस्; दोहोरो रकम नजोड्नुहोस्।');
+}
+async function quickPaid(memberId){
+ const r=memberMonth(memberId,month);
+ if(!r||r.due===null)throw Error('पहिले सही मासिक दर छान्नुहोस्।');
+ if(!r.remaining)return;
+ const id=crypto.randomUUID();
+ await save({type:'payment',id,memberId,month,date:today(),amount:r.remaining,status:'verified',sourceId:'',reference:QUICK_REF+id,note:'Manual PAID verification by authorized finance user; internal check ID, not bank transaction reference. Date recorded as Nepal verification date.'});
+ message(r.name+' · PAID ✓ · '+fmt(r.remaining)+' added. Draft saved.');
+}
+async function quickUnpaid(memberId){
+ const r=memberMonth(memberId,month);
+ if(!r)return;
+ const records=state.payments.filter(p=>p.memberId===memberId&&p.month===month&&p.status!=='void');
+ if(!records.length)return;
+ if(!window.confirm(r.name+' — '+month+' लाई UNPAID बनाउने? '+fmt(r.paid)+' प्रमाणित रकम कुल हिसाबबाट हट्छ। पुरानो रेकर्ड र Edit History सुरक्षित रहन्छ।'))return;
+ await saveActions(records.map(p=>({...p,type:'payment',status:'void',note:((p.note||'')+' | Corrected to UNPAID').slice(0,500)})));
+ message(r.name+' · UNPAID · correction saved. पुरानो रेकर्ड सुरक्षित छ।');
+}
+function formCandidate(row,existing){
+ if(!row)throw Error('LEVY FORM record unavailable. Refresh.');
+ if(existing)return {...existing};
+ const matches=state.members.filter(m=>m.name.normalize('NFC').trim()===String(row.name||'').normalize('NFC').trim());
+ if(matches.length!==1||!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month||'')||!/^\d{4}-\d{2}-\d{2}$/.test(row.date||'')||!Number.isSafeInteger(row.amount)||row.amount<=0)throw Error('फारमको नाम, महिना, मिति वा रकम अस्पष्ट छ। Details / correction बाट सही विवरण मिलाउनुहोस्।');
+ return {id:crypto.randomUUID(),memberId:matches[0].id,month:row.month,date:row.date,amount:row.amount,sourceId:row.id,reference:row.reference||'',note:''};
+}
+async function quickForm(rowId,paid){
+ const row=levyRows.find(r=>r.id===rowId),existing=state.payments.find(p=>p.sourceId===rowId),candidate=formCandidate(row,existing);
+ if(paid){
+  if(existing?.status==='verified')return;
+  if(!candidate.reference.trim())throw Error('फारममा बैंकको transaction reference छैन। Member Record बाट रकम पुष्टि गरी PAID लगाउनुहोस् वा Details प्रयोग गर्नुहोस्।');
+  const item=memberMonth(candidate.memberId,candidate.month);
+  if(!item||item.due===null)throw Error('MEMBER RECORD मा पहिले सदस्यको सही लेभी दर तोक्नुहोस्।');
+  if(candidate.amount>item.remaining)throw Error('लेभी पहिले नै प्रमाणित भएको हुन सक्छ। दोहोरो रकम नजोडिने गरी Details / correction जाँच्नुहोस्।');
+  assertNoManualDuplicate(candidate.memberId,candidate.month,candidate.amount,candidate.id);
+  await save({...candidate,type:'payment',status:'verified',note:((candidate.note||'')+' | Verified directly from official LEVY FORM').slice(0,500)});
+ }else{
+  if(existing?.status==='verified'&&!window.confirm('यो प्रमाणित रकम '+fmt(existing.amount)+' कुल हिसाबबाट हटाउने? पुरानो रेकर्ड सुरक्षित रहन्छ।'))return;
+  await save({...candidate,type:'payment',status:'void',note:((candidate.note||'')+' | Marked UNPAID / not verified').slice(0,500)});
+ }
+ message('Saved successfully · '+(paid?'PAID ✓':'UNPAID')+' · Draft saved.');
 }
 async function loadLevy(o=0){
  try{const data=await(await request('levy?offset='+o)).json();levyRows=data.rows;offset=o;nextOffset=data.nextOffset;levyLoaded=true;message('Existing LEVY VIEW · '+levyRows.length+' submissions');}catch(e){levyRows=[];levyLoaded=true;message(e.message,true)}if(tab==='levy'||tab==='levy-view')renderControl();
@@ -219,8 +291,9 @@ function payment(p={},row=null,initial=''){
  const proposedMonth=p.month||(/^\d{4}-(0[1-9]|1[0-2])$/.test(row?.month||'')?row.month:row?'':month);
  const proposedDate=p.date||(/^\d{4}-\d{2}-\d{2}$/.test(row?.date||'')?row.date:row?'':today());
  const note=row?'<div class="wide notice">LEVY FORM: '+esc(row.name)+' · '+esc(row.receivedAt)+' · '+esc(row.month||'month not recognised')+'. Confirm the member and bank record before verification.</div>':'';
- openForm('LEVY PAYMENT VERIFICATION',note+sel('Official member','memberId',[opt('','Select member',!selected),...state.members.map(m=>opt(m.id,m.name+(m.active?'':' — Member Out'),selected===m.id))])+fld('Levy month','month','month',proposedMonth,'required')+fld('Bank payment date','date','date',proposedDate,'required')+fld('Amount (NPR)','amount','number',num(p.amount??row?.amount),'required min="0" step="0.01"')+fld('Bank transaction reference','reference','text',p.reference||row?.reference||'','maxlength="125"')+sel('Payment state','status',[['pending','Pending'],['verified','Verified / PAID'],['rejected','Rejected'],['void','Void / correction']].map(([v,l])=>opt(v,l,status===v)))+area('Internal note','note',p.note||'')+'<label class="wide check"><input type="checkbox" name="checked"> बैंकमा रकम आएको र transaction reference सही भएको पुष्टि गरेँ।</label>',async f=>{
+ openForm('LEVY PAYMENT VERIFICATION',note+sel('Official member','memberId',[opt('','Select member',!selected),...state.members.map(m=>opt(m.id,m.name+(m.active?'':' — Member Out'),selected===m.id))])+fld('Levy month','month','month',proposedMonth,'required')+fld('Bank payment date','date','date',proposedDate,'required')+fld('Amount (NPR)','amount','number',num(p.amount??row?.amount),'required min="0" step="0.01"')+fld(manualCheck(p)?'Internal verification ID (not bank reference)':'Bank transaction reference','reference','text',p.reference||row?.reference||'','maxlength="125"')+sel('Payment state','status',[['pending','Pending'],['verified','Verified / PAID'],['rejected','Rejected'],['void','Void / correction']].map(([v,l])=>opt(v,l,status===v)))+area('Internal note','note',p.note||'')+'<label class="wide check"><input type="checkbox" name="checked"> बैंकमा रकम आएको र transaction reference सही भएको पुष्टि गरेँ।</label>',async f=>{
   if(f.get('status')==='verified'&&!f.get('checked'))throw Error('Bank verification tick is required');
+  if(f.get('status')==='verified')assertNoManualDuplicate(f.get('memberId'),f.get('month'),amount(f.get('amount')),p.id);
   await save({type:'payment',id:p.id||crypto.randomUUID(),memberId:f.get('memberId'),month:f.get('month'),date:f.get('date'),amount:amount(f.get('amount')),status:f.get('status'),sourceId,reference:f.get('reference'),note:f.get('note')});
  });
 }
@@ -243,7 +316,13 @@ function excel(snap,period){
  const xml=rows.map(r=>'<Row>'+r.map(v=>'<Cell><Data ss:Type="'+(typeof v==='number'?'Number':'String')+'">'+esc(v)+'</Data></Cell>').join('')+'</Row>').join('');
  download('<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Finance"><Table>'+xml+'</Table></Worksheet></Workbook>','application/xml','ROCK_finance_'+period+'.xml');
 }
-app.addEventListener('change',e=>{
+app.addEventListener('change',async e=>{
+ const memberId=e.target.dataset?.quickRate;
+ if(memberId){const rate=Number(e.target.value);if(![25000,100000].includes(rate)){renderControl();return}
+  const current=memberMonth(memberId,month);if(current?.due===rate)return;
+  if(current?.due!=null&&!window.confirm('यस महिनादेखि '+current.name+' को लेभी दर '+fmt(rate)+' बनाउने?')){renderControl();return}
+  e.target.disabled=true;try{await save({type:'rate',memberId,month,rate})}catch(err){renderControl();message(err.message,true)}return;
+ }
  if(e.target.id==='month'){month=e.target.value||monthNow();renderControl()}
  if(e.target.id==='filter'){filter=e.target.value;renderControl()}
  if(e.target.id==='scope'){scope=e.target.value;renderMember()}
@@ -254,6 +333,10 @@ app.addEventListener('click',async e=>{
  try{
   if(a==='tab'){if(!nav.some(([k])=>k===id)&&!(actor==='owner'&&['owner-admin','owner-website'].includes(id)))return;if(tab==='owner-website'&&id!==tab&&websiteAdminFrame&&!window.confirm('Save any changes in the website editor before leaving. Close the editor?'))return;tab=id;filter='ALL';renderControl();if((tab==='levy'||tab==='levy-view')&&!levyLoaded)await loadLevy();return}
   if(a==='refresh'){await refresh();return}
+  if(a==='quick-paid'||a==='quick-unpaid'||a==='quick-form-paid'||a==='quick-form-unpaid'){
+   if(busy)return;b.disabled=true;
+   try{if(a==='quick-paid')return await quickPaid(id);if(a==='quick-unpaid')return await quickUnpaid(id);return await quickForm(id,a==='quick-form-paid')}finally{b.disabled=false}
+  }
   if(a==='rate')return rate(id);
   if(a==='add-payment')return payment({},null,id);
   if(a==='payment')return payment(state.payments.find(p=>p.id===id));
