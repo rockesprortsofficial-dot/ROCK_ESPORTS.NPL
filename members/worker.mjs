@@ -210,7 +210,9 @@ async function hkdf(ikm,salt,info,length){const key=await crypto.subtle.importKe
 async function encryptPush(sub,payload){
  const client=unb64u(sub.keys.p256dh),auth=unb64u(sub.keys.auth),ephemeral=/** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]));
  const server=new Uint8Array(/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey("raw",ephemeral.publicKey))),publicKey=await crypto.subtle.importKey("raw",client,{name:"ECDH",namedCurve:"P-256"},false,[]);
- const secret=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:publicKey},ephemeral.privateKey,256));
+ // Web Crypto ECDH parameters use public (CryptoKey). Keep this as a named object for structural typing.
+ const ecdhParams={name:"ECDH",public:publicKey};
+ const secret=new Uint8Array(await crypto.subtle.deriveBits(ecdhParams,ephemeral.privateKey,256));
  const ikm=await hkdf(secret,auth,joinBytes(utf8("WebPush: info\0"),client,server),32),salt=crypto.getRandomValues(new Uint8Array(16));
  const cek=await hkdf(ikm,salt,utf8("Content-Encoding: aes128gcm\0"),16),nonce=await hkdf(ikm,salt,utf8("Content-Encoding: nonce\0"),12);
  const aes=await crypto.subtle.importKey("raw",cek,"AES-GCM",false,["encrypt"]),cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce},aes,joinBytes(utf8(payload),new Uint8Array([2]))));
